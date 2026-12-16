@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Signing you in · BIZ MITRA</title>
+  <link rel="icon" type="image/png" href="assets/logo-64.png">
+  <script>try{var s=localStorage.getItem('bm.theme');document.documentElement.dataset.theme=s==='dark'?'dark':'light';}catch(e){}</script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@700&family=Noto+Sans:wght@400;600&display=swap">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body class="callback">
+  <main class="page page-narrow" style="text-align:center;padding-top:20vh">
+    <img src="assets/logo-192.png" alt="" width="64" height="64" style="border-radius:18px;margin-bottom:1.25rem;">
+    <div id="spin" class="spinner big" role="status" aria-label="Signing you in"></div>
+    <p id="msg" role="status" aria-live="polite">Signing you in…</p>
+    <a id="back" class="btn btn-primary" href="index.html#/welcome" hidden>Back to sign-in</a>
+  </main>
+  <script type="module" src="js/auth-callback.js"></script>
+</body>
+</html>

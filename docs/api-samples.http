@@ -1,0 +1,116 @@
+### BIZ MITRA API — sample requests (VS Code REST Client / IntelliJ HTTP client)
+### Start the backend first: cd backend && .\mvnw.cmd spring-boot:run
+### Sign in through Supabase (Google or email 6-digit code) in the frontend, then paste the
+### Supabase access_token below. There is no demo login.
+@base = http://localhost:8080
+@token = paste-supabase-access-token-here
+
+### Public meta
+GET {{base}}/api/meta
+
+### Session bootstrap (Supabase token; call once per user)
+POST {{base}}/api/auth/session
+Authorization: Bearer {{token}}
+
+### Profile
+GET {{base}}/api/profile
+Authorization: Bearer {{token}}
+
+### Update profile
+PUT {{base}}/api/profile
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "fullName": "Asha Devi",
+  "preferredLanguage": "hi",
+  "age": 34,
+  "gender": "FEMALE",
+  "assistanceMode": "AUTOMATIC"
+}
+
+### Create project
+POST {{base}}/api/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Chai Corner",
+  "category": "FOOD",
+  "description": "Tea and snacks stall near a college",
+  "location": "Pune",
+  "estimatedBudget": 100000,
+  "projectLanguage": "hi",
+  "stage": "IDEA"
+}
+
+### List projects
+GET {{base}}/api/projects
+Authorization: Bearer {{token}}
+
+### Chat with mentor
+POST {{base}}/api/projects/{{projectId}}/mentor/chat
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "message": "मेरी दुकान के लिए कितना पैसा चाहिए?", "inputMode": "TEXT", "language": "hi" }
+
+### Chat history
+GET {{base}}/api/projects/{{projectId}}/mentor/chat
+Authorization: Bearer {{token}}
+
+### Generate business plan
+POST {{base}}/api/projects/{{projectId}}/plan/generate
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "extraContext": "I already have a shop on rent" }
+
+### Save plan edits
+PUT {{base}}/api/projects/{{projectId}}/plan
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "sections": { "executiveSummary": "My own summary" } }
+
+### Tasks
+POST {{base}}/api/projects/{{projectId}}/tasks
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "Buy a used freezer", "dueDate": "2026-12-20" }
+
+PATCH {{base}}/api/projects/{{projectId}}/tasks/{{taskId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "status": "DONE" }
+
+### Suppliers search
+GET {{base}}/api/suppliers?material=Rice&location=Delhi
+Authorization: Bearer {{token}}
+
+### Submit a supplier price
+POST {{base}}/api/suppliers/{{supplierId}}/prices
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "material": "Rice", "unit": "per quintal", "price": 3150, "note": "Checked at the shop today" }
+
+### Schemes
+GET {{base}}/api/schemes?category=BANK&amount=500000
+Authorization: Bearer {{token}}
+
+GET {{base}}/api/schemes?forProfile=true
+Authorization: Bearer {{token}}
+
+POST {{base}}/api/schemes/{{schemeId}}/explain?language=hi
+Authorization: Bearer {{token}}
+
+### Legal checklist
+GET {{base}}/api/legal/checklist?structure=PRIVATE_LIMITED&category=FOOD&state=Maharashtra
+Authorization: Bearer {{token}}
+
+### Explain a legal requirement
+POST {{base}}/api/legal/explain/{{requirementId}}?language=hi
+Authorization: Bearer {{token}}

@@ -1,0 +1,13 @@
+.env.local
+.vercel/
+backend/.env
+backend/.env.*
+!backend/.env.example
+backend/target/
+backend/.mvn/
+frontend/tests/
+docs/
+plan/
+.git/
+node_modules/
+*.log

@@ -1,0 +1,20 @@
+# syntax=docker/dockerfile:1
+FROM maven:3.9-eclipse-temurin-21 AS build
+WORKDIR /app
+COPY pom.xml .
+RUN mvn -B -q dependency:go-offline
+COPY src ./src
+RUN mvn -B -q clean package -DskipTests \
+ && java -Djarmode=tools -jar target/biz-mitra-backend-*.jar extract --destination /app/extracted
+
+FROM eclipse-temurin:21-jre-alpine
+WORKDIR /app
+COPY --from=build /app/extracted /app/extracted
+ENV PORT=80
+ENV HIBERNATE_DDL_AUTO=none
+ENV HIBERNATE_JDBC_METADATA=false
+ENV FLYWAY_ENABLED=false
+ENV SPRINGDOC_API_DOCS_ENABLED=false
+ENV SPRINGDOC_SWAGGER_UI_ENABLED=false
+EXPOSE 80
+ENTRYPOINT ["sh", "-c", "exec java -XX:TieredStopAtLevel=1 -XX:+UseSerialGC -XX:MaxRAMPercentage=75 -Djava.security.egd=file:/dev/./urandom -jar /app/extracted/*.jar"]
