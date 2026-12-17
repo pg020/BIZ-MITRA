@@ -54,6 +54,15 @@ The contract does not spell these out, so the code is defensive about them:
 - `POST /suppliers/{id}/prices` may return the new price or the whole supplier; both are handled.
 - Scheme `eligibility` / `documents` may be a string or an array.
 
+## Delete account: server endpoint needed
+
+Profile → Account & security → Delete account calls `DELETE /api/profile` with the user's Bearer token.
+The server should delete, for that user only: profile, projects, chats, plans, tasks, and then the Supabase Auth
+user (Admin API `DELETE /auth/v1/admin/users/{id}` with the service-role key, which must stay on the server).
+Take the user id from the verified token, never from the request. Answer `204`. CORS must allow `DELETE`.
+While the endpoint is missing (404, 405 or 501) the dialog says that nothing was deleted and offers to delete
+all projects with the existing `DELETE /api/projects/{id}`.
+
 ## Tests
 
 `tests/e2e.mjs` runs the whole journey in Chromium against `tests/mock-server.mjs` with a stubbed Supabase module:

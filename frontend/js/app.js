@@ -1,10 +1,15 @@
 // Bootstrap, hash router, session handling, header + nav.
 import { h, icon, mount, clear, toast, confirmDialog, errorText, prefersReducedMotion, stopSpeaking } from './ui.js';
-import { t, LANGS, getLang, setLang, applyDocLang, langMeta } from './i18n.js';
+import { t, getLang, setLang, applyDocLang, langMeta } from './i18n.js';
 import './i18n-extra.js';
 import { getTheme, toggleTheme } from './theme.js';
+import { sunArt, moonArt, brandMark } from './art.js';
 import { openMenu } from './drawer.js';
 import { mountVoice } from './voice.js';
+import { showAuthOverlay } from './overlay.js';
+import { openLanguagePicker } from './langpicker.js';
+import { openSearch } from './search.js';
+import { autoTour, startTour, stopTour, tourPage } from './tour.js';
 import { state, navigate, isDirty } from './state.js';
 import * as auth from './auth.js';
 import { api, configureApi } from './api.js';
@@ -18,6 +23,7 @@ import suppliers from './views/suppliers.js';
 import schemes from './views/schemes.js';
 import legal from './views/legal.js';
 import profile from './views/profile.js';
+import mentorPage from './views/mentor.js';
 import roadmap from './views/roadmap.js';
 
 const main = document.getElementById('main');
@@ -26,13 +32,20 @@ const nav = document.getElementById('site-nav');
 let current = null;      // { cleanup }
 let lastHash = location.hash;
 let expiredHandled = false;
+let signingOut = false;  // the founder is signing out on purpose: do not report it as "session expired"
 
 /* ---------- session ---------- */
 async function bootstrapSession() {
   const r = await api.session();             // idempotent
   state.profile = r.profile;
+  // A language picked at "Get started" wins over the one saved earlier in the profile.
+  let picked = false;
+  try { picked = sessionStorage.getItem('bm.langPicked') === '1'; sessionStorage.removeItem('bm.langPicked'); } catch { /* ignore */ }
   if (r.newUser) markOnboardingPending();
-  else if (r.profile?.preferredLanguage && r.profile.preferredLanguage !== getLang()) setLang(r.profile.preferredLanguage);
+  else if (r.profile?.preferredLanguage && r.profile.preferredLanguage !== getLang()) {
+    if (picked) api.updateProfile({ preferredLanguage: getLang() }).then((p) => { state.profile = p; }).catch((e) => toast(t('lang.notSaved', { reason: errorText(e) }), { type: 'error' }));
+    else setLang(r.profile.preferredLanguage);
+  }
   return r;
 }
 function clearSession() {
@@ -42,15 +55,29 @@ function clearSession() {
   stopSpeaking();
 }
 state.hooks.afterSignIn = async () => {
-  state.session = await auth.getSession();
-  expiredHandled = false;
-  await bootstrapSession();
-  renderChrome();
-  navigate(onboardingPending() ? '#/onboarding' : '#/dashboard');
+  const overlay = showAuthOverlay('in');
+  try {
+    state.session = await auth.getSession();
+    expiredHandled = false;
+    await bootstrapSession();
+    renderChrome();
+    navigate(onboardingPending() ? '#/onboarding' : '#/dashboard');
+  } catch (e) { await overlay.done({ now: true }); throw e; }
+  await overlay.done();
+  focusHeading();
 };
 state.hooks.signOut = async () => {
-  await auth.signOut(); clearSession(); redirect('#/'); route();
+  if (signingOut) return;
+  signingOut = true;
+  const overlay = showAuthOverlay('out');
+  try { await auth.signOut(); }
+  finally {
+    clearSession(); redirect('#/'); route();
+    await overlay.done();
+    signingOut = false; focusHeading();
+  }
 };
+const focusHeading = () => (main.querySelector('h1') || main).focus({ preventScroll: true });
 state.hooks.routeAgain = () => route();
 
 function handleExpired() {
@@ -75,23 +102,27 @@ const NAV = [
   ['#/roadmap', 'map', 'nav.roadmap', 'roadmap', 'desktop-only'],
   ['#/profile', 'user', 'nav.profile', 'profile'],
 ];
+// the menu and search also list the AI page
+const ALL_PAGES = [...NAV, ['#/mentor', 'spark', 'land.f1.t', 'mentor']];
 function activeKey() {
   const p = location.hash.replace(/^#\/?/, '').split('?')[0];
-  return NAV.map((n) => n[3]).find((k) => p === k || p.startsWith(`${k}/`)) || '';
+  return ALL_PAGES.map((n) => n[3]).find((k) => p === k || p.startsWith(`${k}/`)) || '';
 }
 function renderChrome() {
   document.querySelector('.skip').textContent = t('nav.skip');
   document.getElementById('offline').textContent = t('offline.banner');
   const signed = !!state.session;
-  const sel = h('select', { class: 'lang-select', 'aria-label': t('lang.pick'), onchange: async (e) => {
-    const code = e.target.value;
-    if (isDirty() && !(await confirmDialog({ title: t('lang.changeTitle'), message: t('lang.changeText'), confirmText: t('lang.change') }))) { e.target.value = getLang(); return; }
-    state.dirtyGuards.clear(); setLang(code);
-  } }, LANGS.map((l) => h('option', { value: l.code, lang: l.code, selected: l.code === getLang(), text: l.name })));
+  const langBtn = h('button', { type: 'button', class: 'lang-box', 'aria-haspopup': 'dialog', 'aria-label': `${t('lang.pick')}: ${langMeta(getLang()).name}`, onclick: () => openLanguagePicker() },
+    icon('globe', { size: 18 }), h('span', { class: 'lang-cur', text: langMeta(getLang()).name }), icon('down', { size: 16 }));
+  const searchBtn = h('button', { type: 'button', class: 'hdr-search', 'aria-haspopup': 'dialog', 'aria-keyshortcuts': 'Control+K', 'aria-label': t('common.search'), onclick: () => openSearch({ nav: ALL_PAGES }) },
+    icon('search', { size: 18 }), h('span', { class: 'hdr-search-t', text: t('hdr.search') }), h('kbd', { dir: 'ltr', text: 'Ctrl + K' }));
+  const tourBtn = h('button', { type: 'button', class: 'tour-btn', title: t('tour.btn'), onclick: () => startTour() }, h('span', { class: 'tour-q', 'aria-hidden': 'true', text: '?' }), h('span', { class: 'sr-only', text: t('tour.btn') }));
+  const who = (state.profile?.fullName || state.session?.user?.email || '').trim();
+  const avatar = h('a', { class: 'avatar', href: '#/profile', 'aria-label': who ? `${t('nav.profile')}: ${who}` : t('nav.profile') }, who ? h('span', { 'aria-hidden': 'true', text: [...who][0].toLocaleUpperCase() }) : icon('user', { size: 20 }));
   const themeBtn = h('button', { type: 'button', role: 'switch', 'aria-checked': String(getTheme() === 'dark'), class: 'theme-toggle', 'aria-label': t('theme.dark'), onclick: (e) => {
     toggleTheme(); e.currentTarget.setAttribute('aria-checked', String(getTheme() === 'dark'));
-  } }, icon('sun', { size: 16, cls: 'i-sun' }), icon('moon', { size: 16, cls: 'i-moon' }), h('span', { class: 'knob', 'aria-hidden': 'true' }));
-  const menuBtn = h('button', { type: 'button', class: 'menu-btn', 'aria-label': t('menu.open'), 'aria-haspopup': 'dialog', onclick: () => openMenu({ nav: NAV, activeKey: activeKey() }) }, icon('menu', { size: 26 }));
+  } }, sunArt(), moonArt());
+  const menuBtn = h('button', { type: 'button', class: 'menu-btn', 'aria-label': t('menu.open'), 'aria-haspopup': 'dialog', onclick: () => openMenu({ nav: ALL_PAGES, activeKey: activeKey(), onTour: signed && tourPage() ? () => startTour() : null }) }, icon('menu', { size: 26 }));
   const onSignIn = location.hash.startsWith('#/welcome');
   document.body.classList.toggle('signed-out', !signed);
   const home = signed ? '#/dashboard' : '#/';
@@ -101,10 +132,11 @@ function renderChrome() {
         // the logo always takes you home (and back to the top if you are already there)
         h('a', { class: 'brand', href: home, 'aria-label': `BIZ MITRA — ${t('menu.home')}`, onclick: (e) => {
           if (location.hash === home || (!signed && (location.hash === '' || location.hash === '#/'))) { e.preventDefault(); window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' }); }
-        } }, h('img', { class: 'brand-logo', src: 'assets/logo-192.png', alt: '', width: 38, height: 38 }), h('span', { class: 'brand-name', text: 'BIZ MITRA' }))),
+        } }, brandMark(42), h('span', { class: 'brand-name', text: 'BIZ MITRA' }))),
+      signed && searchBtn,
       h('div', { class: 'header-tools' },
         !signed && !onSignIn && h('a', { class: 'btn btn-quiet btn-small', href: '#/welcome', text: t('nav.signin') }),
-        h('div', { class: 'header-opts' }, h('label', { class: 'lang-box' }, icon('globe', { size: 18 }), h('span', { class: 'lang-cur', text: langMeta(getLang()).name }), icon('down', { size: 16 }), sel), themeBtn))));
+        h('div', { class: 'header-opts' }, langBtn, themeBtn, signed && tourPage() && tourBtn), signed && avatar)));
   if (!signed) { nav.hidden = true; clear(nav); return; }
   nav.hidden = false;
   const key = activeKey();
@@ -126,10 +158,11 @@ function resolve(segs) {
   if (a === 'projects') return b ? 'project' : 'projects';
   if (a === 'tools' && ['suppliers', 'schemes', 'legal'].includes(b)) return b;
   if (a === 'profile') return 'profile';
+  if (a === 'mentor') return 'mentor';
   if (a === 'roadmap') return 'roadmap';
   return 'home';
 }
-const VIEWS = { landing, dashboard, welcome, onboarding, projects, project: projectView, suppliers, schemes, legal, profile, roadmap };
+const VIEWS = { landing, dashboard, welcome, onboarding, projects, project: projectView, suppliers, schemes, legal, profile, mentor: mentorPage, roadmap };
 
 function redirect(hash) { history.replaceState(null, '', hash); lastHash = hash; }
 
@@ -145,6 +178,7 @@ function route({ keepScroll = false } = {}) {
 
   const params = name === 'project' ? { id: decodeURIComponent(segs[1]) } : {};
   const scrollY = window.scrollY;
+  stopTour();
   current?.cleanup?.();
   let view;
   try { view = VIEWS[name]({ params, query }); }
@@ -160,7 +194,13 @@ function route({ keepScroll = false } = {}) {
   };
   if (document.startViewTransition && !prefersReducedMotion() && !keepScroll) { const vt = document.startViewTransition(swap); [vt.ready, vt.finished, vt.updateCallbackDone].forEach((p) => p?.catch?.(() => {})); }
   else swap();
+  if (!keepScroll) autoTour();
 }
+window.addEventListener('bm:tab', () => autoTour());   // project tabs change without a route change
+window.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k' || !state.session) return;
+  e.preventDefault(); openSearch({ nav: ALL_PAGES });
+});
 
 window.addEventListener('hashchange', async () => {
   if (isDirty()) {
@@ -193,26 +233,33 @@ function bootError(err, retry) {
   main.querySelector('h1').focus();
 }
 
+// Google sign-in comes back through auth-callback.html, which always lands on "#/".
+const cameFromCallback = () => { try { return new URL(document.referrer).pathname.endsWith('/auth-callback.html'); } catch { return false; } };
+let fromGoogle = cameFromCallback() && location.hash === '#/' && performance.getEntriesByType('navigation')[0]?.type === 'navigate';
+
 async function boot() {
   applyDocLang(); renderChrome();
+  const overlay = fromGoogle ? showAuthOverlay('in') : null;
+  fromGoogle = false;
   mount(main, h('div', { class: 'page boot' }, h('div', { class: 'spinner big', role: 'status', 'aria-label': t('common.loading') })));
   if (!navigator.onLine) document.getElementById('offline').hidden = false;
   try { state.meta = await auth.fetchMeta(); }
-  catch (e) { bootError(e, boot); return; }
+  catch (e) { await overlay?.done({ now: true }); bootError(e, boot); return; }
   try {
     await auth.initAuth(state.meta);
     state.session = await auth.getSession();
     if (state.session) await bootstrapSession();
   } catch (e) {
-    if (e?.status === 401) { clearSession(); } else { bootError(e, boot); return; }
+    if (e?.status === 401) { clearSession(); } else { await overlay?.done({ now: true }); bootError(e, boot); return; }
   }
   auth.onAuthChange((event, session) => {
-    if (event === 'SIGNED_OUT' && state.session) handleExpired();
+    if (event === 'SIGNED_OUT' && state.session && !signingOut) handleExpired();
     if (event === 'TOKEN_REFRESHED' && session) state.session = session;
   });
   if (!location.hash) redirect(state.session ? '#/dashboard' : '#/');
   lastHash = location.hash;
-  route();
   mountVoice();
+  route();
+  if (overlay) { await overlay.done(); focusHeading(); }
 }
 boot();

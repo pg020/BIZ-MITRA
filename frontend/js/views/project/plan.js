@@ -2,6 +2,7 @@ import { h, icon, skeleton, emptyState, errorState, errorText, notice, statusLin
 import { t } from '../../i18n.js';
 import { state } from '../../state.js';
 import { api } from '../../api.js';
+import { fillBar } from '../../voice-fill.js';
 
 export const PLAN_KEYS = ['executiveSummary', 'targetCustomers', 'revenueModel', 'capitalRecommended', 'capitalOverInvestment', 'capitalUnderInvestment', 'risks', 'nonRisks'];
 const CAPITAL = ['capitalRecommended', 'capitalOverInvestment', 'capitalUnderInvestment'];
@@ -30,7 +31,7 @@ export function createPlanPanel(store) {
     const status = statusLine();
     const btn = h('button', { type: 'button', class: 'btn btn-primary', onclick: () => generate(extra.value.trim(), btn, status) }, icon('spark', { size: 20 }), t('plan.generate'));
     mount(host, emptyState({ iconName: 'chart', title: t('plan.emptyTitle'), text: t('plan.emptyText') }),
-      h('div', { class: 'panel' }, h('div', { class: 'field' }, h('label', { for: 'plan-extra', text: t('plan.extraLabel') }), extra, h('p', { class: 'hint', text: t('plan.extraHint') })), h('div', { class: 'actions' }, btn, status.el)));
+      h('div', { class: 'panel' }, fillBar(), h('div', { class: 'field' }, h('label', { for: 'plan-extra', text: t('plan.extraLabel') }), extra, h('p', { class: 'hint', text: t('plan.extraHint') })), h('div', { class: 'actions' }, btn, status.el)));
   }
 
   async function generate(extra, btn, status) {
@@ -100,7 +101,7 @@ export function createPlanPanel(store) {
       h('div', { class: 'row-between plan-head' },
         h('div', {}, h('h2', { text: t('plan.title') }), h('p', { class: 'hint', text: `${t('plan.version', { n: plan.versionNumber })} · ${t('plan.updated', { date: formatDate(plan.updatedAt) })}` })),
         h('div', { class: 'actions actions-wrap' }, regenBtn, saveBtn)),
-      status.el, dirtyNote,
+      fillBar(), status.el, dirtyNote,
       hasAssumption ? notice('warn', t('plan.assumptionNote')) : null,
       h('details', { class: 'legend' }, h('summary', { text: t('plan.legendTitle') }),
         h('ul', { class: 'plain-list' }, ['FOUNDER_PROVIDED', 'AI_SUGGESTION', 'ASSUMPTION'].map((l) => h('li', {}, h('span', { class: `badge ${LABEL_CLASS[l]}`, text: t(`plan.label.${l}`) }), ' ', t(`plan.legend.${l}`))))),

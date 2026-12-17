@@ -2,6 +2,10 @@ import { h, icon, field, chip, richText, enumLabel, formatINR, formatDate, safeU
 import { t, getLang } from '../i18n.js';
 import { state } from '../state.js';
 import { api } from '../api.js';
+import { dictateButton } from '../voice.js';
+import { fillBar } from '../voice-fill.js';
+import { storeArt } from '../art.js';
+import { pageHead, sideIcon } from '../deco.js';
 
 const SRC_CLASS = { VERIFIED_QUOTE: 'badge-founder', COMMUNITY_SUBMITTED: 'badge-ai', AI_ESTIMATE: 'badge-assume' };
 
@@ -47,7 +51,7 @@ function aiMarketCard(m) {
     (m.materials || []).length ? h('p', { class: 'chips' }, m.materials.map((mat) => chip(mat))) : null,
     h('div', { class: 'card-actions' },
       call && h('a', { class: 'btn btn-small btn-primary', href: call }, icon('phone', { size: 18 }), `${t('sup.call')} ${m.phone || ''}`),
-      traders && h('a', { class: 'btn btn-small btn-quiet', href: traders, target: '_blank', rel: 'noopener noreferrer' }, icon('phone', { size: 18 }), 'Find shop phones', h('span', { class: 'sr-only', text: ` (${t('common.opensNewTab')})` })),
+      traders && h('a', { class: 'btn btn-small btn-quiet', href: traders, target: '_blank', rel: 'noopener noreferrer' }, icon('phone', { size: 18 }), t('sup.phones'), h('span', { class: 'sr-only', text: ` (${t('common.opensNewTab')})` })),
       mapBtn,
       map && h('a', { class: 'btn btn-small btn-quiet', href: map, target: '_blank', rel: 'noopener noreferrer' }, icon('map', { size: 18 }), t('sup.maps'), h('span', { class: 'sr-only', text: ` (${t('common.opensNewTab')})` }))),
     mapHost,
@@ -83,6 +87,7 @@ function supplierCard(s) {
     field({ label: t('sup.priceInr'), name: 'price', type: 'number', required: true, attrs: { min: 0, step: '0.01', inputmode: 'decimal' } }),
     field({ label: t('sup.noteField'), name: 'note', type: 'textarea', rows: 2, hint: t('sup.communityHint') }),
     h('div', { class: 'actions' }, submit, status.el)]);
+  form.elements.note.after(dictateButton(form.elements.note) || '');
   form.addEventListener('submit', async (e) => {
     e.preventDefault(); applyFieldErrors(form, null);
     const f = form.elements; const errs = {};
@@ -122,15 +127,16 @@ function supplierCard(s) {
     details);
 }
 
-export default function suppliers() {
+export default function suppliers(ctx) {
   const aiHost = h('div', { 'aria-live': 'polite' });
   const listHost = h('div', { class: 'card-grid card-grid-wide', 'aria-live': 'polite' });
-  const form = h('form', { class: 'filters', role: 'search', 'aria-label': t('sup.searchLabel') });
-  const f = (label, name, ph) => field({ label, name, attrs: { placeholder: ph, autocomplete: 'off' } });
-  const clearBtn = h('button', { type: 'button', class: 'btn btn-quiet', text: t('common.clear'), onclick: () => { form.reset(); search(); } });
-  append(form, [f(t('sup.fMaterial'), 'material', t('sup.fMaterialEx')), f(t('sup.fLocation'), 'location', t('sup.fLocationEx')), f(t('sup.fQ'), 'q', t('sup.fQEx')),
+  const form = h('form', { class: 'filters filters-prices', role: 'search', 'aria-label': t('sup.searchLabel') });
+  const f = (label, name, ph) => field({ label, name, value: ctx?.query.get(name) || '', attrs: { placeholder: ph, autocomplete: 'off' } });
+  const clearBtn = h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { ['material', 'location', 'q'].forEach((k) => { form.elements[k].value = ''; }); showStart(); } }, icon('refresh', { size: 20 }), t('common.clear'));
+  append(form, [fillBar(), sideIcon(f(t('sup.fMaterial'), 'material', t('sup.fMaterialEx')), 'box'), sideIcon(f(t('sup.fLocation'), 'location', t('sup.fLocationEx')), 'pin'), sideIcon(f(t('sup.fQ'), 'q', t('sup.fQEx')), 'tag'),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn btn-primary' }, icon('search', { size: 20 }), t('common.search')), clearBtn)]);
   let seq = 0;
+  function showStart() { seq++; mount(listHost, null); mount(aiHost, emptyState({ art: storeArt(), title: t('sup.startTitle'), text: t('sup.startText') })); }
   async function search() {
     const my = ++seq; const v = Object.fromEntries(new FormData(form).entries());
     Object.keys(v).forEach((k) => { v[k] = String(v[k]).trim(); });
@@ -151,7 +157,7 @@ export default function suppliers() {
           h('h2', { text: t('sup.aiTitle') }),
           h('span', { class: `badge ${r.source === 'GEMINI' ? 'badge-ai' : 'badge-assume'}`, text: r.source === 'GEMINI' ? 'Gemini AI' : t('src.local') })),
         r.summary && h('p', { class: 'explain-text' }, richText(r.summary)),
-        markets.length ? h('div', { class: 'card-grid card-grid-wide' }, markets.map(aiMarketCard)) : h('p', { class: 'hint', text: t('sup.aiEmpty') }),
+        markets.length ? h('div', { class: 'card-grid card-grid-wide' }, markets.map(aiMarketCard)) : emptyState({ art: storeArt(), title: t('sup.emptyTitle'), text: t('sup.aiEmpty') }),
         r.disclaimer && h('p', { class: 'disclaimer', text: r.disclaimer })));
     } else {
       mount(aiHost, aiRes.status === 'rejected' ? errorState(aiRes.reason, search) : null);
@@ -175,9 +181,9 @@ export default function suppliers() {
   }
   form.addEventListener('submit', (e) => { e.preventDefault(); search(); });
   const el = h('div', { class: 'page' },
-    h('h1', { id: 'page-title', tabindex: '-1', text: t('sup.title') }),
-    h('p', { class: 'lead', text: t('sup.sub') }),
-    notice('warn', t('sup.honest'), t('sup.honestTitle')), form, aiHost, listHost);
-  search();
+    // price history does not exist yet: this opens the roadmap, where live price feeds are marked Planned
+    pageHead({ ic: 'tag', cls: 'ph-solid', title: t('sup.title'), sub: t('sup.sub'), action: h('a', { class: 'cta-pill', href: '#/roadmap' }, icon('bars', { size: 24 }), t('sup.trends'), icon('arrow', { size: 18, flip: true })) }),
+    notice('warn', t('sup.honest'), t('sup.honestTitle')), form, h('div', { class: 'results' }, aiHost, listHost));
+  if (['material', 'location', 'q'].some((k) => form.elements[k].value)) search(); else showStart();
   return { el, title: t('sup.title') };
 }

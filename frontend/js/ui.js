@@ -80,6 +80,28 @@ const ICONS = {
   moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>',
   grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
   trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+  tag: '<path d="M4 4h8l8.5 8.5a1.5 1.5 0 0 1 0 2.1l-5.900 5.900a1.5 1.5 0 0 1-2.100 0L4 12z"/><circle cx="8.300" cy="8.300" r="1.400"/>',
+  briefcase: '<rect x="3" y="7.500" width="18" height="12" rx="2"/><path d="M9 7.500V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2.500M3 12.500h18M12 11.500v2.500"/>',
+  heart: '<path d="M12 20S3.500 14.800 3.500 9A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 8.500 2c0 5.800-8.500 11-8.500 11z"/><path d="M6.500 12H9l1.500-3 2.500 5 1.500-2h3"/>',
+  bars: '<path d="M3.500 20.500h17M5.500 20.500v-4M10 20.500v-7M14.500 20.500V11M19 20.500V9"/><path d="M4 11.500l5.500-4 3.500 2L19 4M15.500 3.500H19.500V7.500"/>',
+  calendar: '<rect x="4" y="5" width="16" height="15.500" rx="2"/><path d="M4 10h16M8.500 3v4M15.500 3v4M8 13.500h.01M12 13.500h.01M16 13.500h.01M8 17h.01M12 17h.01M16 17h.01"/>',
+  coins: '<ellipse cx="9" cy="6.500" rx="5.500" ry="2.500"/><path d="M3.500 6.500v8c0 1.400 2.500 2.500 5.500 2.500M3.500 10.500c0 1.400 2.500 2.500 5.500 2.500M14.500 6.500v3"/><ellipse cx="15.500" cy="12.500" rx="5" ry="2.300"/><path d="M10.500 12.500v5.500c0 1.300 2.200 2.300 5 2.300s5-1 5-2.300v-5.500"/>',
+  dots: '<path d="M12 5.500v.01M12 12v.01M12 18.500v.01" stroke-width="3.500"/>',
+  percent: '<path d="M18.500 5.500l-13 13"/><circle cx="7" cy="7" r="2.500"/><circle cx="17" cy="17" r="2.500"/>',
+  lock: '<rect x="5" y="10.500" width="14" height="10" rx="2"/><path d="M8 10.500V7.500a4 4 0 0 1 8 0v3M12 14.500v2"/>',
+  database: '<ellipse cx="12" cy="5.500" rx="7.500" ry="2.800"/><path d="M4.500 5.500v13c0 1.500 3.400 2.800 7.500 2.800s7.500-1.300 7.500-2.800v-13M4.500 10c0 1.500 3.400 2.800 7.500 2.800s7.500-1.300 7.500-2.800M4.500 14.300c0 1.500 3.400 2.800 7.500 2.800s7.500-1.300 7.500-2.800"/>',
+  translate: '<path d="M3 5.500h10M8 3.500v2M5 9c1.500 3 4 5 7 6M11 5.500C10.500 10 7.500 13.500 3.500 15"/><path d="M12 20.500l4.500-10.500 4.500 10.500M13.500 17h6"/>',
+  save: '<path d="M4 4h12l4 4v12H4z"/><path d="M8 4v5h7V4M7.500 20v-6.500h9V20"/>',
+  mail: '<rect x="3" y="5.500" width="18" height="13" rx="2"/><path d="M3.500 7l8.500 6.500L20.500 7"/>',
+  layers: '<path d="M12 3.500l9 4.500-9 4.500L3 8z"/><path d="M3 12l9 4.500 9-4.500M3 16l9 4.500 9-4.500"/>',
+  chat: '<path d="M4 4h11a1.500 1.500 0 0 1 1.500 1.500v6A1.500 1.500 0 0 1 15 13H9l-4 3v-3H4a1.500 1.500 0 0 1-1.500-1.500v-6A1.500 1.500 0 0 1 4 4z"/><path d="M19 9h1a1.500 1.500 0 0 1 1.500 1.500V17a1.500 1.500 0 0 1-1.500 1.500h-.5v2.500l-3.500-2.500h-4A1.500 1.500 0 0 1 10.500 17v-1"/>',
+  wallet: '<path d="M4 7h15a1.500 1.500 0 0 1 1.500 1.500v10A1.500 1.500 0 0 1 19 20H5a1.500 1.500 0 0 1-1.500-1.500V6A2 2 0 0 1 5.500 4H17v3"/><path d="M20.500 11.500H16a2 2 0 0 0 0 4h4.500"/>',
+  box: '<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9z"/><path d="M4 7.500l8 4.500 8-4.500M12 12v9M8 5.300l8 4.500"/>',
+  doc: '<path d="M6 3h8l4.500 4.500V21H6z"/><path d="M14 3v4.500h4.500M9 12h6.500M9 16h6.500"/>',
+  docshield: '<path d="M11 20.500H5V3h8l4.500 4.500V10"/><path d="M13 3v4.500h4.500M8 10h5M8 13.500h3"/><path d="M17.500 12.500l4 1.500v2.500c0 2.500-1.600 4.200-4 5-2.400-.8-4-2.500-4-5V14z"/><path d="M15.800 17l1.300 1.300 2.200-2.500"/>',
+  scale: '<path d="M12 3.500v17M7.500 20.500h9M5 7h14M5 7l-2.500 6.500h5zM19 7l-2.500 6.500h5z"/><path d="M2.500 13.500a2.500 2.500 0 0 0 5 0M16.500 13.500a2.500 2.500 0 0 0 5 0"/>',
+  arrow: '<path d="M4 12h16M14 6l6 6-6 6"/>',
+  up: '<path d="M12 20V5M6 11l6-6 6 6"/>',
   refresh: '<path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/>',
 };
 export function icon(name, { size = 24, cls = '', flip = false } = {}) {
@@ -158,8 +180,8 @@ export function skeleton(lines = 3, cls = '') {
   for (let i = 0; i < lines; i++) wrap.append(h('div', { class: 'sk-line', style: `width:${i === lines - 1 ? 55 : 92 - (i % 3) * 8}%` }));
   return wrap;
 }
-export function emptyState({ iconName = 'info', title, text, action }) {
-  return h('div', { class: 'empty' }, icon(iconName, { size: 40 }), h('h2', { class: 'empty-title', text: title }), text && h('p', { text }), action);
+export function emptyState({ iconName = 'info', art, title, text, action }) {
+  return h('div', { class: `empty${art ? ' has-art' : ''}` }, art || icon(iconName, { size: 40 }), h('h2', { class: 'empty-title', text: title }), text && h('p', { text }), action);
 }
 export function errorState(err, retry) {
   return h('div', { class: 'notice notice-error', role: 'alert' }, icon('alert', { size: 22 }),

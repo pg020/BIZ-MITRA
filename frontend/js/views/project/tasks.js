@@ -1,6 +1,7 @@
 import { h, icon, field, skeleton, emptyState, errorState, errorText, toast, confirmDialog, statusLine, applyFieldErrors, formatDate, isOverdue, enumLabel, nextId, mount } from '../../ui.js';
 import { t } from '../../i18n.js';
 import { api } from '../../api.js';
+import { fillBar } from '../../voice-fill.js';
 
 const STATUSES = ['TODO', 'IN_PROGRESS', 'DONE'];
 
@@ -23,7 +24,7 @@ export async function setTaskStatus(store, task, status) {
 export function createTasksPanel(store) {
   const pid = store.project.id;
   const el = h('section', { class: 'tasks' });
-  const listHost = h('div', { 'aria-live': 'polite' });
+  const listHost = h('div', { class: 'task-board', 'aria-live': 'polite' });
   const busyIds = new Set();
 
   /* create form */
@@ -31,6 +32,7 @@ export function createTasksPanel(store) {
   const status = statusLine();
   const add = h('button', { type: 'submit', class: 'btn btn-primary' }, icon('plus', { size: 20 }), t('tasks.add'));
   form.append(
+    fillBar(),
     field({ label: t('tasks.title'), name: 'title', required: true, attrs: { maxlength: 200, autocomplete: 'off' } }),
     field({ label: t('tasks.description'), name: 'description', type: 'textarea', rows: 2 }),
     field({ label: t('tasks.due'), name: 'dueDate', type: 'date' }),

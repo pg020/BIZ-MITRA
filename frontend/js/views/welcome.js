@@ -1,8 +1,10 @@
 // Sign-in page (route #/welcome). Calm and flat on purpose: logo, one card, two ways in.
+import { brandMark } from '../art.js';
 import { h, icon, notice, mount } from '../ui.js';
 import { t, fallbackNote } from '../i18n.js';
 import { state } from '../state.js';
 import * as auth from '../auth.js';
+import { fillBar } from '../voice-fill.js';
 
 const IDEA_KEY = 'bm.idea';
 export const getSavedIdea = () => { try { return localStorage.getItem(IDEA_KEY) || ''; } catch { return ''; } };
@@ -14,7 +16,7 @@ export default function welcome() {
   const signin = buildSignIn();
   const note = fallbackNote();
   const card = h('section', { class: 'auth-card', 'aria-labelledby': 'page-title' },
-    h('img', { class: 'auth-logo', src: 'assets/logo-512.png', alt: 'BIZ MITRA', width: 72, height: 72 }),
+    h('span', { class: 'auth-mark', role: 'img', 'aria-label': 'BIZ MITRA' }, brandMark(72)),
     h('h1', { id: 'page-title', tabindex: '-1', text: t('signin.title') }),
     h('p', { class: 'auth-sub', text: t('signin.sub') }),
     state.flash && notice('warn', state.flash),
@@ -63,7 +65,7 @@ function buildSignIn() {
     const err = h('p', { class: 'field-error', role: 'alert' });
     const input = h('input', { id: 'em', type: 'email', name: 'email', autocomplete: 'email', inputmode: 'email', required: true, value: email, placeholder: 'name@example.com' });
     const send = h('button', { type: 'submit', class: 'btn btn-primary btn-block btn-lg', text: t('auth.sendCode') });
-    const form = h('form', { class: 'form', novalidate: true }, h('div', { class: 'field' }, h('label', { for: 'em', text: t('auth.email') }), input), send, err);
+    const form = h('form', { class: 'form', novalidate: true }, fillBar(), h('div', { class: 'field' }, h('label', { for: 'em', text: t('auth.email') }), input), send, err);
     form.addEventListener('submit', async (e) => {
       e.preventDefault(); err.textContent = '';
       const v = input.value.trim();
@@ -92,7 +94,7 @@ function buildSignIn() {
       try { await auth.sendEmailCode(email); info.textContent = t('auth.codeResent', { email }); startTimer(); }
       catch (ex) { err.textContent = ex.status === 429 ? t('auth.tooMany') : (ex.message || t('err.generic')); resend.disabled = false; }
     });
-    const form = h('form', { class: 'form', novalidate: true }, info,
+    const form = h('form', { class: 'form', novalidate: true }, info, fillBar(),
       h('div', { class: 'field' }, h('label', { for: 'otp', text: t('auth.code') }), input),
       verify, err, h('div', { class: 'actions actions-wrap' }, resend, change), h('p', { class: 'hint', text: t('auth.spam') }));
     form.addEventListener('submit', async (e) => {

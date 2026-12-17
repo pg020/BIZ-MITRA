@@ -4,13 +4,19 @@ import { t, LANGS, getLang, setLang, fallbackNote, langMeta } from '../i18n.js';
 import { lineChart, gauge } from '../charts.js';
 import { getSavedIdea, saveIdea } from './welcome.js';
 import { createMapPanel } from '../map.js';
+import { openLanguagePicker } from '../langpicker.js';
+import { state } from '../state.js';
 
 const SAMPLE_BASE = [40000, 41200, 42500, 43500, 44800, 46000, 47300];
 const SAMPLE_UP = [40000, 44500, 49800, 56200, 63800, 72500, 82000];
 
 export default function landing() {
   const cleanups = [];
-  const go = () => { location.hash = '#/welcome'; };
+  // language first, so sign-in and everything after it are in the founder's own language
+  const go = () => openLanguagePicker({ onContinue: () => {
+    if (!state.session) { try { sessionStorage.setItem('bm.langPicked', '1'); } catch { /* ignore */ } }   // read after sign-in, see app.js
+    location.hash = '#/welcome';
+  } });
   const ctaBtn = (cls = '') => h('button', { type: 'button', class: `btn btn-primary btn-lg btn-glow ${cls}`.trim(), onclick: go }, t('land.cta'), icon('right', { size: 20, flip: true }));
   const reveal = (el, i = 0) => { el.classList.add('reveal'); el.style.setProperty('--d', `${i * 0.08}s`); return el; };
 

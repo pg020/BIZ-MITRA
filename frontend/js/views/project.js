@@ -72,12 +72,15 @@ export default function projectView(ctx) {
         els[n].setAttribute('aria-selected', String(n === name)); els[n].tabIndex = n === name ? 0 : -1;
         if (panels[n]?.el) panels[n].el.hidden = n !== name;
       });
-      if (!panels[name]) { panels[name] = makePanel(name); panelHost.append(panels[name].el); }
+      if (!panels[name]) panels[name] = makePanel(name);
+      // visible panel first: the voice assistant acts on the first form or Send button it finds
+      if (panelHost.firstChild !== panels[name].el) panelHost.prepend(panels[name].el);
       panels[name].el.hidden = false;
       if (prev !== name) panels[prev]?.onHide?.();
       panels[name].onShow?.();
       if (!init) replaceHash(`#/projects/${encodeURIComponent(id)}?tab=${name}`);
       if (focus) els[name].focus();
+      if (!init && prev !== name) window.dispatchEvent(new CustomEvent('bm:tab', { detail: name }));
     };
     TABS.forEach((n) => {
       els[n] = h('button', { type: 'button', role: 'tab', class: 'tab', id: `ptab-${n}`, 'aria-controls': `ppnl-${n}`, text: t(`tab.${n}`), onclick: () => show(n) });

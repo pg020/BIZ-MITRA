@@ -1,9 +1,17 @@
 import { h, icon, richText, skeleton, emptyState, errorState, errorText, notice, formatDateTime, createRecognizer, recognitionSupported, micErrorText, statusLine } from '../../ui.js';
-import { t, langMeta } from '../../i18n.js';
+import { t, langMeta, getLang } from '../../i18n.js';
 import { api } from '../../api.js';
 import { mount, clear } from '../../ui.js';
+import { fillBar } from '../../voice-fill.js';
 
-export function createMentorPanel(store) {
+/* The AI page also takes personal questions. The mentor on the server is set up for business, so each message from that page
+   carries this short note. It is cut off again wherever the chat is shown. */
+const NOTE = '\n\n(Note for the mentor: answer fully, whether this is a business or a personal problem. Be kind and practical. Use the language of the message above.)';
+const unnote = (s) => String(s ?? '').split('\n\n(Note for the mentor:')[0];
+/* growth-analysis requests and their JSON replies are for the dashboard, not for reading */
+const isGrowth = (list) => (m, i) => String(m.content).startsWith('[GROWTH_ANALYSIS]') || (m.sender === 'MENTOR' && String(list[i - 1]?.content).startsWith('[GROWTH_ANALYSIS]'));
+
+export function createMentorPanel(store, { general = false } = {}) {
   const pid = store.project.id;
   const el = h('section', { class: 'mentor' });
   const log = h('div', { class: 'chat-log', role: 'log', 'aria-live': 'polite', 'aria-label': t('mentor.logLabel'), tabindex: '0' });
@@ -13,8 +21,9 @@ export function createMentorPanel(store) {
   let messages = [];
   let loaded = false, sending = false, voiceUsed = false, rec = null, listening = false;
 
-  const quick = ['q1', 'q2', 'q3'].map((k) => h('button', { type: 'button', class: 'chip-btn', text: t(`mentor.${k}`), onclick: () => send(t(`mentor.${k}`)) }));
-  const input = h('textarea', { id: 'chat-input', rows: 2, maxlength: 2000, placeholder: t('mentor.placeholder'), 'aria-label': t('mentor.inputLabel') });
+  const quick = (general ? ['ai.q1', 'ai.q2', 'ai.q3', 'ai.q4'] : ['mentor.q1', 'mentor.q2', 'mentor.q3']).map((k) => h('button', { type: 'button', class: 'chip-btn', text: t(k), onclick: () => send(t(k)) }));
+  const language = () => (general ? getLang() : store.project.projectLanguage);
+  const input = h('textarea', { id: 'chat-input', rows: 2, maxlength: general ? 2000 - NOTE.length : 2000, placeholder: t('mentor.placeholder'), 'aria-label': t('mentor.inputLabel') });
   const sendBtn = h('button', { type: 'button', class: 'btn btn-primary send-btn', 'aria-label': t('mentor.send') }, icon('send', { size: 22, flip: true }), h('span', { class: 'btn-text', text: t('mentor.send') }));
   const micBtn = h('button', { type: 'button', class: 'btn btn-quiet mic-btn', 'aria-label': t('mentor.voice'), 'aria-pressed': 'false' }, icon('mic', { size: 22 }));
   const reload = h('button', { type: 'button', class: 'btn btn-small btn-quiet', onclick: () => loadHistory(true) }, icon('refresh', { size: 18 }), t('mentor.reload'));
@@ -27,12 +36,12 @@ export function createMentorPanel(store) {
       h('div', { class: 'msg-meta' }, h('strong', { text: mine ? t('mentor.you') : t('mentor.mentor') }),
         m.createdAt && h('time', { datetime: m.createdAt, text: formatDateTime(m.createdAt) }),
         m.inputMode === 'VOICE' && h('span', { class: 'msg-tag' }, icon('mic', { size: 14 }), t('mentor.viaVoice'))),
-      h('p', { class: 'msg-text', lang: m.detectedLanguage || undefined }, mine ? m.content : richText(m.content)),
+      h('p', { class: 'msg-text', lang: m.detectedLanguage || undefined }, mine ? unnote(m.content) : richText(m.content)),
       src && h('p', { class: `msg-src ${m.source === 'GEMINI' ? '' : 'src-local'}` }, icon(m.source === 'GEMINI' ? 'spark' : 'info', { size: 14 }), src),
       m.pending && h('p', { class: 'msg-src', text: t('mentor.sending') }));
   };
   function render(scroll = true) {
-    if (!messages.length) mount(log, emptyState({ iconName: 'brain', title: t('mentor.emptyTitle'), text: t('mentor.emptyText') }));
+    if (!messages.length) mount(log, emptyState({ iconName: 'brain', title: t('mentor.emptyTitle'), text: t(general ? 'ai.empty' : 'mentor.emptyText') }));
     else mount(log, messages.map(bubble));
     const last = [...messages].reverse().find((m) => m.sender === 'MENTOR');
     mount(banner, last?.source === 'LOCAL_FALLBACK' ? notice('warn', t('mentor.fallbackNote')) : null);
@@ -45,6 +54,7 @@ export function createMentorPanel(store) {
     try {
       const r = await api.chatHistory(pid);
       messages = (Array.isArray(r) ? r : r?.messages || []).slice().sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+      if (general) messages = messages.filter((m, i, all) => !isGrowth(all)(m, i));
       loaded = true; render();
     } catch (e) { mount(log, errorState(e, () => loadHistory(true))); }
   }
@@ -58,7 +68,7 @@ export function createMentorPanel(store) {
     const pending = { sender: 'FOUNDER', content: text, inputMode: mode, createdAt: new Date().toISOString(), pending: true };
     messages.push(pending); render(); typing.hidden = false;
     try {
-      const r = await api.chatSend(pid, { message: text, inputMode: mode, language: store.project.projectLanguage });
+      const r = await api.chatSend(pid, { message: general ? text + NOTE : text, inputMode: mode, language: language() });
       pending.pending = false;
       messages.push({ sender: 'MENTOR', content: r.reply, detectedLanguage: r.detectedLanguage, source: r.source, createdAt: r.createdAt || new Date().toISOString(), id: r.messageId });
       if (textOverride === undefined) input.value = '';
@@ -79,7 +89,7 @@ export function createMentorPanel(store) {
   micBtn.addEventListener('click', () => {
     if (listening) { rec?.stop(); return; }
     rec = createRecognizer({
-      lang: langMeta(store.project.projectLanguage).bcp47, interim: true,
+      lang: langMeta(language()).bcp47, interim: true,
       onStart: () => { listening = true; micBtn.classList.add('listening'); micBtn.setAttribute('aria-pressed', 'true'); status.set('info', t('voice.listeningHint')); },
       onResult: (text) => { input.value = text; voiceUsed = true; },
       onError: (code) => status.set('error', micErrorText(code)),
@@ -88,14 +98,15 @@ export function createMentorPanel(store) {
     try { rec.start(); } catch { status.set('error', micErrorText('unknown')); }
   });
 
-  mount(el, h('div', { class: 'row-between' }, h('h2', { text: t('tab.mentor') }), reload), banner, log, typing,
+  mount(el, h('div', { class: 'row-between' }, h('h2', { text: general ? store.project.name : t('tab.mentor') }), reload), banner, log, typing,
     h('div', { class: 'quick' }, h('span', { class: 'sr-only', text: t('mentor.quickLabel') }), quick),
-    h('div', { class: 'composer' }, input, h('div', { class: 'composer-btns' }, micBtn, sendBtn)), status.el);
+    fillBar(), h('div', { class: 'composer' }, input, h('div', { class: 'composer-btns' }, micBtn, sendBtn)), status.el);
 
   return {
     el,
-    onShow() { loadHistory(); },
-    onHide() { try { rec?.abort(); } catch { /* ignore */ } },
+    onShow() { sendBtn.disabled = sending; loadHistory(); requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; }); },
+    // a voice command on another tab must not send a half-typed message from here
+    onHide() { sendBtn.disabled = true; try { rec?.abort(); } catch { /* ignore */ } },
     destroy() { try { rec?.abort(); } catch { /* ignore */ } },
   };
 }

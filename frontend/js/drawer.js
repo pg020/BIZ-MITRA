@@ -1,11 +1,12 @@
 // Three-line menu. One drawer for signed-in and signed-out visitors: everything needed, big targets.
+import { brandMark } from './art.js';
 import { h, icon, confirmDialog, append } from './ui.js';
 import { t, LANGS, getLang, setLang } from './i18n.js';
 import { state } from './state.js';
 import { getTheme, toggleTheme } from './theme.js';
 import { openVoice } from './voice.js';
 
-export function openMenu({ nav, activeKey }) {
+export function openMenu({ nav, activeKey, onTour }) {
   const signed = !!state.session;
   const dlg = h('dialog', { class: 'drawer', 'aria-labelledby': 'drawer-h' });
   const close = () => dlg.close();
@@ -39,6 +40,7 @@ export function openMenu({ nav, activeKey }) {
   append(body, [
     h('p', { class: 'drawer-h', text: t('menu.settings') }),
     btn('mic', t('menu.speak'), openVoice),
+    onTour && btn('info', t('tour.btn'), () => setTimeout(onTour, 60)),
     h('div', { class: 'drawer-field' }, h('label', { for: 'drawer-lang', class: 'hint', text: t('menu.language') }), sel),
     btn(getTheme() === 'dark' ? 'sun' : 'moon', themeLabel(), toggleTheme),
     signed && btn('logout', t('menu.signout'), async () => {
@@ -49,7 +51,7 @@ export function openMenu({ nav, activeKey }) {
 
   append(dlg, [
     h('div', { class: 'drawer-head' },
-      h('span', { class: 'brand' }, h('img', { class: 'brand-logo', src: 'assets/logo-192.png', alt: '', width: 34, height: 34 }), h('strong', { id: 'drawer-h', text: t('menu.title') })),
+      h('span', { class: 'brand' }, brandMark(36), h('strong', { id: 'drawer-h', text: t('menu.title') })),
       h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('menu.close'), onclick: close }, icon('x', { size: 24 }))),
     body,
   ]);
