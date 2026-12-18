@@ -1,18 +1,16 @@
 // Dedicated Gemini-powered voice command & form-filling bridge.
 // Sends spoken transcript (or recorded audio) + current screen/form schema to POST /api/voice/interpret.
 import { api } from './api.js';
+import { canFill, collectControls, visible, voiceScope } from './voice-controls.js';
 
 export const GEMINI_VOICE_ENABLED = true;
 
 export function collectScreenContext() {
-  const modal = document.querySelector('dialog[open]:not(.voice-panel)');
-  const scope = modal || document.getElementById('main') || document.body;
+  const scope = voiceScope(), modal = scope.tagName === 'DIALOG' ? scope : null;
   const visibleFields = [];
   const seen = new Set();
   for (const el of scope.querySelectorAll('input, select, textarea')) {
-    if (el.disabled || el.readOnly || el.type === 'hidden') continue;
-    const rect = el.getBoundingClientRect();
-    if (rect.width === 0 && rect.height === 0) continue;
+    if (!canFill(el) || !visible(el)) continue;   // passwords and codes are not even mentioned to the AI
     const key = el.name || el.id;
     if (!key || seen.has(key)) continue;
     seen.add(key);
@@ -43,10 +41,11 @@ export function collectScreenContext() {
     route: location.hash || '#/',
     activeModal: modal ? (modal.querySelector('h2')?.textContent?.trim() || 'dialog') : null,
     visibleFields: visibleFields.slice(0, 20),
+    controls: collectControls(),
   };
 }
 
-export async function interpretWithGemini({ transcript, audioBase64, audioMimeType, language, signedIn }) {
+export async function interpretWithGemini({ transcript, audioBase64, audioMimeType, language, signedIn, previous }) {
   if (!GEMINI_VOICE_ENABLED) return null;
   const ctx = collectScreenContext();
   try {
@@ -57,10 +56,12 @@ export async function interpretWithGemini({ transcript, audioBase64, audioMimeTy
       language,
       signedIn,
       route: ctx.route,
-      activeModal: ctx.activeModal,
+      activeModal: ctx.activeModal ? ctx.activeModal.slice(0, 80) : null,
       visibleFields: ctx.visibleFields,
+      controls: ctx.controls,
+      previous: previous ? previous.slice(0, 600) : null,
     });
-  } catch {
-    return null;
+  } catch (e) {
+    return { error: e };
   }
 }

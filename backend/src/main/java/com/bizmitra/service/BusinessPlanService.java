@@ -57,7 +57,7 @@ public class BusinessPlanService {
         return PlanDtos.PlanResponse.from(plan);
     }
 
-    @Transactional
+    /** Not transactional on purpose: a slow AI answer must not hold one of the few database connections. */
     public PlanDtos.PlanResponse generate(FounderProfile profile, UUID projectId,
                                           PlanDtos.GeneratePlanRequest req) {
         BusinessProject project = projects.require(profile.getId(), projectId);

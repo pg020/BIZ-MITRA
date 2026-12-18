@@ -16,6 +16,7 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -40,7 +41,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/meta").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/voice/interpret").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/voice/interpret", "/api/guest/chat").permitAll()
+                        // read-only directories with no personal data, so guests can look around
+                        .requestMatchers(HttpMethod.GET, "/api/schemes/**", "/api/suppliers/**", "/api/legal/checklist").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/error").permitAll()
                         .anyRequest().authenticated())
@@ -59,6 +62,8 @@ public class SecurityConfig {
                         .accessDeniedHandler((request, response, e) ->
                                 writeError(request, response, objectMapper, 403, "FORBIDDEN",
                                         "You do not have access to this resource")));
+        // after the token is checked, so signed-in founders are counted by account and guests by address
+        http.addFilterAfter(new RateLimitFilter(objectMapper), BearerTokenAuthenticationFilter.class);
         return http.build();
     }
 
@@ -80,7 +85,7 @@ public class SecurityConfig {
         }
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-Requested-With"));
-        config.setExposedHeaders(List.of("Location"));
+        config.setExposedHeaders(List.of("Location", "Retry-After"));
         config.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);

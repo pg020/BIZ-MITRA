@@ -4,6 +4,11 @@
 import { api } from './api.js';
 import { langMeta, getLang } from './i18n.js';
 
+/** Founders type one day's figures; the forecast works in months. Saved reports keep monthly figures, as before. */
+export const DAYS = 30;
+export const perDay = (monthly, digits = 0) => (monthly === null || monthly === undefined || monthly === '' ? null : Math.round((Number(monthly) / DAYS) * 10 ** digits) / 10 ** digits);
+export const perMonth = (daily) => (daily === null ? null : Math.round(daily * DAYS));
+
 const key = (pid) => `bm.growth.${pid}`;
 export const LAST_KEY = 'bm.growth.last';
 export function loadGrowth(pid) { try { const v = JSON.parse(localStorage.getItem(key(pid)) || 'null'); return v && v.result ? v : null; } catch { return null; } }
@@ -21,7 +26,7 @@ export function buildPrompt({ project, description, revenue, expenses, customers
     'Analyse the business below and reply with ONLY one JSON object. No markdown, no code fences, no text before or after.',
     `Business: ${project.name} (category ${project.category}, stage ${project.stage}${project.location ? `, location ${project.location}` : ''}).`,
     `How it works today: ${description}`,
-    `Monthly sales: Rs ${revenue}. Monthly costs: Rs ${expenses}. Customers per month: ${customers ?? 'unknown'}. People working: ${team ?? 'unknown'}.`,
+    `Monthly sales: Rs ${revenue} (Rs ${perDay(revenue)} a day x ${DAYS}). Monthly costs: Rs ${expenses} (Rs ${perDay(expenses)} a day x ${DAYS}). Customers per month: ${customers ?? 'unknown'}. People working: ${team ?? 'unknown'}.`,
     'JSON shape: {"summary":"two short sentences","healthScore":0-100 integer,"areas":{"marketing":0-100,"operations":0-100,"finance":0-100,"customers":0-100,"product":0-100},',
     '"baseline":[6 numbers = forecast monthly sales in rupees for the next 6 months if nothing changes],',
     '"improved":[6 numbers = forecast monthly sales if the actions below are done],',

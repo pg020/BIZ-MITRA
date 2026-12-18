@@ -47,7 +47,7 @@ export default function legal() {
   function renderResult(q, res) {
     const rows = res.items.map((i) => {
       const host = h('div', { 'aria-live': 'polite' });
-      const btn = h('button', { type: 'button', class: 'btn btn-small btn-quiet' }, icon('spark', { size: 18 }), t('legal.explain'));
+      const btn = h('button', { type: 'button', class: 'btn btn-small btn-quiet', hidden: !state.session }, icon('spark', { size: 18 }), t('legal.explain'));
       btn.addEventListener('click', async () => {
         btn.disabled = true; mount(host, skeleton(2));
         try {

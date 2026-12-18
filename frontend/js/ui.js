@@ -102,6 +102,10 @@ const ICONS = {
   scale: '<path d="M12 3.500v17M7.500 20.500h9M5 7h14M5 7l-2.500 6.500h5zM19 7l-2.500 6.500h5z"/><path d="M2.500 13.500a2.500 2.500 0 0 0 5 0M16.500 13.500a2.500 2.500 0 0 0 5 0"/>',
   arrow: '<path d="M4 12h16M14 6l6 6-6 6"/>',
   up: '<path d="M12 20V5M6 11l6-6 6 6"/>',
+  bulb: '<path d="M9.400 17.500h5.200M10 20.500h4"/><path d="M8.500 14A6.500 6.500 0 1 1 15.500 14c-.6.500-.9 1.200-.9 2v1.500H9.400V16c0-.8-.3-1.500-.9-2z"/>',
+  clip: '<path d="M19.500 11.500l-7.800 7.800a4.500 4.500 0 0 1-6.400-6.400l8.300-8.300a3 3 0 0 1 4.300 4.300l-8.300 8.200a1.500 1.500 0 0 1-2.100-2.100l7.300-7.300"/>',
+  radar: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6.500"/><circle cx="12" cy="12" r="1"/>',
+  mute: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.500 9.500l5 5M21.500 9.500l-5 5"/>',
   refresh: '<path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/>',
 };
 export function icon(name, { size = 24, cls = '', flip = false } = {}) {
@@ -274,18 +278,21 @@ export const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 export const recognitionSupported = () => !!SR;
 export const ttsSupported = () => 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 
+/** Tells the rest of the app that a microphone opened or closed (guide.js stays quiet meanwhile). */
+export function micOn(on) { if (on) stopSpeaking(); window.dispatchEvent(new CustomEvent('bm:mic', { detail: on })); }
 export function createRecognizer({ lang, continuous = false, interim = true, onResult, onEnd, onError, onStart }) {
   if (!SR) return null;
   const rec = new SR();
   rec.lang = lang; rec.continuous = continuous; rec.interimResults = interim; rec.maxAlternatives = 1;
-  rec.onstart = () => onStart?.();
+  // the app never talks while it listens, or it would hear itself
+  rec.onstart = () => { micOn(true); onStart?.(); };
   rec.onresult = (e) => {
     let text = '', final = false;
     for (let i = e.resultIndex; i < e.results.length; i++) { text += e.results[i][0].transcript; if (e.results[i].isFinal) final = true; }
     onResult?.(text.trim(), final);
   };
   rec.onerror = (e) => onError?.(e.error || 'unknown');
-  rec.onend = () => onEnd?.();
+  rec.onend = () => { micOn(false); onEnd?.(); };
   return rec;
 }
 export function micErrorText(code) {

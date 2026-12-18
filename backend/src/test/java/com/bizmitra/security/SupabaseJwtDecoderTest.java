@@ -108,8 +108,9 @@ class SupabaseJwtDecoderTest {
     private static AppProperties props(String url, String secret) {
         return new AppProperties(
                 new AppProperties.Cors(List.of("http://localhost:5173")),
-                new AppProperties.Supabase(url, "test-anon-key", secret, null, "authenticated"),
-                new AppProperties.Gemini("", "gemini-2.5-flash", 20));
+                new AppProperties.Supabase(url, "test-anon-key", secret, null, "authenticated", ""),
+                new AppProperties.Gemini("", "gemini-2.5-flash", 20, "http://localhost"),
+                new AppProperties.Maps("", "http://localhost"));
     }
 
     private static String hs256(String secret, String issuer, String audience, String subject, Instant expiry)

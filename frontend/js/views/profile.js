@@ -45,7 +45,7 @@ export default function profile(ctx) {
     if (!init) { replaceHash(name === 'details' ? '#/profile' : `#/profile?tab=${name}`); window.scrollTo(0, 0); }
   };
   for (const [k, p] of Object.entries(parts)) links[k] = h('button', { type: 'button', class: 'pf-link', onclick: () => show(k) }, icon(p.ic, { size: 24 }), h('span', { text: p.label }));
-  const aiLink = h('a', { class: 'pf-link', href: '#/mentor' }, icon('spark', { size: 24 }), h('span', { text: t('land.f1.t') }));
+  const aiLink = h('a', { class: 'pf-link', href: '#/bizai' }, icon('spark', { size: 24 }), h('span', { text: t('nav.bizai') }));
   const tab = ctx?.query?.get('tab');
   show(parts[tab] ? tab : 'details', true);
 

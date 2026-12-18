@@ -1,12 +1,13 @@
 // Public landing page: explains what BIZ MITRA does, then "Get started" → sign-in.
 import { h, icon, createRecognizer, recognitionSupported, micErrorText, prefersReducedMotion } from '../ui.js';
 import { t, LANGS, getLang, setLang, fallbackNote, langMeta } from '../i18n.js';
-import { lineChart, gauge } from '../charts.js';
+import { lineChart } from '../charts.js';
 import { getSavedIdea, saveIdea } from './welcome.js';
 import { createMapPanel } from '../map.js';
 import { openLanguagePicker } from '../langpicker.js';
 import { state } from '../state.js';
 
+const FEATS = [['spark', 'f1'], ['chart', 'f2'], ['clipboard', 'f3'], ['tag', 'f4'], ['bank', 'f5'], ['shield', 'f6']];
 const SAMPLE_BASE = [40000, 41200, 42500, 43500, 44800, 46000, 47300];
 const SAMPLE_UP = [40000, 44500, 49800, 56200, 63800, 72500, 82000];
 
@@ -20,44 +21,34 @@ export default function landing() {
   const ctaBtn = (cls = '') => h('button', { type: 'button', class: `btn btn-primary btn-lg btn-glow ${cls}`.trim(), onclick: go }, t('land.cta'), icon('right', { size: 20, flip: true }));
   const reveal = (el, i = 0) => { el.classList.add('reveal'); el.style.setProperty('--d', `${i * 0.08}s`); return el; };
 
-  /* ---- hero ---- */
+  /* ---- hero: short message, and how to start beside it ---- */
   const labels = ['·', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6'].map((x, i) => (i === 0 ? t('grow.now') : t('grow.m', { n: i })));
-  const heroChart = lineChart({ labels, tipLabels: labels, base: SAMPLE_BASE, better: SAMPLE_UP, baseName: t('land.demo.base'), betterName: t('land.demo.better'), ariaLabel: t('grow.chartLabel'), caption: t('grow.tableCaption'), height: 260 });
-  cleanups.push(heroChart.destroy);
-  const heroGauge = gauge(78, { label: t('grow.health'), outOf: t('grow.of100') });
-  heroGauge.classList.add('gauge-sm');
-  cleanups.push(heroGauge.destroy);
   const note = fallbackNote();
-  const hero = h('section', { class: 'land-hero land-wrap', 'aria-labelledby': 'page-title' },
+  const hero = h('section', { class: 'land-hero land-hero-gs land-wrap', 'aria-labelledby': 'page-title' },
     h('div', {},
       h('p', { class: 'land-badge' }, icon('spark', { size: 16 }), t('land.badge')),
       h('h1', { id: 'page-title', tabindex: '-1', class: 'land-title', text: t('land.title') }),
       h('p', { class: 'land-sub', text: t('land.sub') }),
-      h('div', { class: 'land-cta' }, ctaBtn('btn-xl'), h('button', { type: 'button', class: 'btn btn-quiet btn-lg', onclick: () => document.getElementById('how')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth' }), text: t('land.cta2') })),
+      h('div', { class: 'land-cta' }, ctaBtn('btn-xl'), h('button', { type: 'button', class: 'btn btn-quiet btn-lg land-cta2', 'data-voice': 'ok', onclick: () => document.getElementById('how')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth' }), text: t('land.cta2') })),
       h('p', { class: 'land-free', text: t('land.free') }),
       note && h('p', { class: 'hint', role: 'status', text: note }),
       h('div', { class: 'land-stats' },
         [['land.stat1', 'land.stat1t'], ['land.stat2', 'land.stat2t'], ['land.stat3', 'land.stat3t']].map(([a, b]) => h('div', { class: 'land-stat' }, h('b', { text: t(a) }), h('span', { text: t(b) }))))),
-    h('div', { class: 'hero-visual', 'aria-hidden': 'false' },
-      h('div', { class: 'device' },
-        h('div', { class: 'device-top' }, h('strong', { text: t('grow.forecast') }), h('span', { class: 'pill' }, icon('trend', { size: 14 }), t('grow.lift', { n: 73 }))),
-        heroChart,
-        h('div', { class: 'row-between' }, h('span', { class: 'hint', text: t('land.demo.sample') }), heroGauge))));
+    h('section', { id: 'how', class: 'gs', 'aria-labelledby': 'how-h' },
+      h('div', { class: 'gs-head' }, h('h2', { id: 'how-h', text: t('nav.start') }), h('p', { text: t('land.how.t') })),
+      h('ol', { class: 'gs-steps' }, ['s1', 's2', 's3', 's4'].map((k) => h('li', {}, h('div', {}, h('h3', { text: t(`land.${k}.t`) }), h('p', { text: t(`land.${k}.x`) }))))),
+      h('div', { class: 'gs-feats' }, h('h3', { text: t('land.what.k') }), h('ul', {}, FEATS.map(([ic, k]) => h('li', {}, icon(ic, { size: 22 }), h('span', { text: t(`land.${k}.t`) }))))),
+      h('div', { class: 'gs-go' }, ctaBtn(), h('button', { type: 'button', class: 'btn btn-quiet btn-lg', 'data-voice': 'ok', onclick: () => state.hooks.startGuest() }, t('guest.btn'))),
+      h('p', { class: 'hint', text: t('guest.what') })));
 
   /* ---- what we do ---- */
-  const feats = [['brain', 'f1'], ['chart', 'f2'], ['clipboard', 'f3'], ['store', 'f4'], ['bank', 'f5'], ['shield', 'f6']];
   const what = h('section', { id: 'what', class: 'land-section land-wrap', 'aria-labelledby': 'what-h' },
     reveal(h('div', {}, h('p', { class: 'section-k grad-text', text: t('land.what.k') }), h('h2', { id: 'what-h', class: 'section-t', text: t('land.what.t') }), h('p', { class: 'section-s', text: t('land.what.s') }))),
-    h('div', { class: 'feature-grid' }, feats.map(([ic, k], i) => {
+    h('div', { class: 'feature-grid' }, FEATS.map(([ic, k], i) => {
       const el = reveal(h('article', { class: 'feature spot' }, h('span', { class: 'feature-ic' }, icon(ic, { size: 26 })), h('h3', { text: t(`land.${k}.t`) }), h('p', { text: t(`land.${k}.x`) })), i % 3);
       el.addEventListener('pointermove', (e) => { const r = el.getBoundingClientRect(); el.style.setProperty('--mx', `${e.clientX - r.left}px`); el.style.setProperty('--my', `${e.clientY - r.top}px`); });
       return el;
     })));
-
-  /* ---- how it works ---- */
-  const how = h('section', { id: 'how', class: 'land-section land-wrap', 'aria-labelledby': 'how-h' },
-    reveal(h('div', {}, h('p', { class: 'section-k grad-text', text: t('land.how.k') }), h('h2', { id: 'how-h', class: 'section-t', text: t('land.how.t') }))),
-    h('ol', { class: 'steps' }, ['s1', 's2', 's3', 's4'].map((k, i) => reveal(h('li', { class: 'step' }, h('h3', { text: t(`land.${k}.t`) }), h('p', { text: t(`land.${k}.x`) })), i))));
 
   /* ---- demo graph ---- */
   const demoChart = lineChart({ labels, tipLabels: labels, base: SAMPLE_BASE, better: SAMPLE_UP, baseName: t('land.demo.base'), betterName: t('land.demo.better'), ariaLabel: t('grow.chartLabel'), caption: t('grow.tableCaption') });
@@ -110,7 +101,7 @@ export default function landing() {
     reveal(h('div', { class: 'end-cta' }, h('h2', { class: 'section-t', text: t('land.end.t') }), h('p', { class: 'section-s', text: t('land.end.s') }), ctaBtn('btn-xl'))));
   const foot = h('footer', { class: 'land-foot land-wrap' }, h('p', { text: t('land.foot') }));
 
-  const el = h('div', { class: 'land' }, hero, what, how, demo, langs, ideaSec, end, foot);
+  const el = h('div', { class: 'land' }, hero, what, demo, langs, ideaSec, end, foot);
 
   /* scroll reveal */
   if (!prefersReducedMotion() && 'IntersectionObserver' in window) {

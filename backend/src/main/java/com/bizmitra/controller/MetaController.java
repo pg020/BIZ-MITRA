@@ -42,6 +42,7 @@ public class MetaController {
                 supabaseUrl,
                 anonKey,
                 StringUtils.hasText(supabaseUrl) && StringUtils.hasText(anonKey),
-                StringUtils.hasText(props.gemini().apiKey()));
+                StringUtils.hasText(props.gemini().apiKey()),
+                StringUtils.hasText(props.maps().apiKey()));
     }
 }

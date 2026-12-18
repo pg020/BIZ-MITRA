@@ -2,6 +2,8 @@
 export const state = {
   meta: null,          // GET /api/meta
   session: null,       // Supabase session (kept by the Supabase client; we only read it)
+  guest: false,        // looking around without an account (this tab only)
+  pendingAsk: null,    // a spoken question waiting for the Biz AI page
   profile: null,       // founder profile from POST /api/auth/session or GET /api/profile
   flash: null,         // one-shot message for the next welcome screen (e.g. session expired)
   cache: { projects: null, projectById: new Map() },

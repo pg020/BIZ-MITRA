@@ -93,8 +93,9 @@ public class AiToolsService {
         List<LoanProduct> catalog = loanProducts.findAll();
 
         StringBuilder catalogText = new StringBuilder();
-        for (LoanProduct p : catalog) {
-            catalogText.append("- ").append(p.getName())
+        for (int i = 0; i < catalog.size(); i++) {
+            LoanProduct p = catalog.get(i);
+            catalogText.append('#').append(i + 1).append(' ').append(p.getName())
                     .append(p.getSchemeTier() != null ? " (" + p.getSchemeTier() + ")" : "")
                     .append(" | provider=").append(p.getProvider())
                     .append(" | type=").append(p.getProviderType())
@@ -133,28 +134,20 @@ public class AiToolsService {
                 + "  \"summary\": \"2-3 sentence simple guidance in " + Languages.name(lang) + "\",\n"
                 + "  \"schemes\": [\n"
                 + "    {\n"
-                + "      \"provider\": \"Provider name\",\n"
-                + "      \"providerType\": \"GOVT_SCHEME | PUBLIC_BANK | PRIVATE_BANK\",\n"
-                + "      \"name\": \"Scheme or loan name\",\n"
-                + "      \"schemeTier\": \"Tier if any or empty string\",\n"
-                + "      \"amountRange\": \"e.g. ₹0 – ₹50,000\",\n"
-                + "      \"interestRateRange\": \"As per bank / scheme guidelines\",\n"
-                + "      \"tenure\": \"e.g. 3–7 years\",\n"
-                + "      \"collateral\": \"Collateral rule\",\n"
+                + "      \"id\": 1,   // the # number from the list above\n"
+                + "      \"name\": \"Name exactly as in the list\",\n"
                 + "      \"eligibility\": \"Simple eligibility in " + Languages.name(lang) + "\",\n"
                 + "      \"documents\": \"Key documents in " + Languages.name(lang) + "\",\n"
-                + "      \"whyItFits\": \"1 sentence why it fits this founder in " + Languages.name(lang) + "\",\n"
-                + "      \"applyUrl\": \"https://... official link from reference\",\n"
-                + "      \"lastVerifiedDate\": \"2026-12-10\"\n"
+                + "      \"whyItFits\": \"1 sentence why it fits this founder in " + Languages.name(lang) + "\"\n"
                 + "    }\n"
                 + "  ]\n"
                 + "}\n"
-                + "Select the 4 to 6 best-fitting options.";
+                + "Select the 4 to 6 best-fitting options, only from the numbered list.";
 
         Optional<String> raw = gemini.generateJson(prompt, 1600);
         Instant now = Instant.now();
         if (raw.isPresent()) {
-            SchemeDtos.AiAdvisorResponse parsed = parseSchemes(raw.get(), now);
+            SchemeDtos.AiAdvisorResponse parsed = parseSchemes(raw.get(), catalog, now);
             if (parsed != null && !parsed.schemes().isEmpty()) {
                 return parsed;
             }
@@ -230,33 +223,52 @@ public class AiToolsService {
         return raw;
     }
 
-    private SchemeDtos.AiAdvisorResponse parseSchemes(String raw, Instant now) {
+    private SchemeDtos.AiAdvisorResponse parseSchemes(String raw, List<LoanProduct> catalog, Instant now) {
         try {
             JsonNode root = mapper.readTree(stripFences(raw));
             String summary = root.path("summary").asText("").trim();
             List<SchemeDtos.AiSchemeAdvice> list = new ArrayList<>();
+            List<LoanProduct> used = new ArrayList<>();
             for (JsonNode s : root.path("schemes")) {
-                String name = s.path("name").asText("").trim();
-                if (name.isEmpty()) continue;
+                LoanProduct p = inCatalog(s, catalog);
+                if (p == null || used.contains(p)) continue;   // not one of our checked schemes
+                used.add(p);
+                // amounts, rates, links and dates are ours; only the explanation is from the AI
                 list.add(new SchemeDtos.AiSchemeAdvice(
-                        s.path("provider").asText("").trim(),
-                        s.path("providerType").asText("GOVT_SCHEME").trim(),
-                        name,
-                        s.path("schemeTier").asText("").trim(),
-                        s.path("amountRange").asText("").trim(),
-                        s.path("interestRateRange").asText("").trim(),
-                        s.path("tenure").asText("").trim(),
-                        s.path("collateral").asText("").trim(),
+                        text(p.getProvider()), text(p.getProviderType()), p.getName(), text(p.getSchemeTier()),
+                        amountRange(p), text(p.getInterestRateRange()), text(p.getTenure()), text(p.getCollateral()),
                         s.path("eligibility").asText("").trim(),
                         s.path("documents").asText("").trim(),
                         s.path("whyItFits").asText("").trim(),
-                        s.path("applyUrl").asText("").trim(),
-                        s.path("lastVerifiedDate").asText("2026-12-10").trim()));
+                        text(p.getApplyUrl()),
+                        p.getLastVerifiedDate() == null ? "" : p.getLastVerifiedDate().toString()));
             }
             return new SchemeDtos.AiAdvisorResponse(summary, list, "GEMINI", SchemeDtos.DISCLAIMER, now);
         } catch (Exception e) {
             return null;
         }
+    }
+
+    private static LoanProduct inCatalog(JsonNode s, List<LoanProduct> catalog) {
+        String name = s.path("name").asText("").trim();
+        int id = s.path("id").asInt(0);
+        LoanProduct byId = id >= 1 && id <= catalog.size() ? catalog.get(id - 1) : null;
+        if (byId != null && (name.isEmpty() || byId.getName().equalsIgnoreCase(name))) {
+            return byId;
+        }
+        return catalog.stream().filter(p -> p.getName().equalsIgnoreCase(name)).findFirst().orElse(byId);
+    }
+
+    private static String text(String v) {
+        return v == null ? "" : v;
+    }
+
+    private static String amountRange(LoanProduct p) {
+        java.text.NumberFormat inr = java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("en-IN"));
+        if (p.getAmountMax() == null) {
+            return p.getAmountMin() == null ? "" : "₹" + inr.format(p.getAmountMin()) + "+";
+        }
+        return "₹" + inr.format(p.getAmountMin() == null ? BigDecimal.ZERO : p.getAmountMin()) + " – ₹" + inr.format(p.getAmountMax());
     }
 
     private String clean(String v) {

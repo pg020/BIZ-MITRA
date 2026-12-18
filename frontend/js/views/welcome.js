@@ -22,6 +22,7 @@ export default function welcome() {
     state.flash && notice('warn', state.flash),
     signin.el,
     note && h('p', { class: 'hint', role: 'status', text: note }),
+    h('div', { class: 'auth-guest' }, h('button', { type: 'button', class: 'btn btn-quiet btn-block', 'data-voice': 'ok', onclick: () => state.hooks.startGuest() }, icon('user', { size: 20 }), t('guest.btn')), h('p', { class: 'hint', text: t('guest.what') })),
     h('p', { class: 'hint auth-foot', text: t('signin.terms') }),
     h('p', { class: 'auth-foot' }, h('a', { class: 'btn btn-quiet btn-small auth-back', href: '#/' }, icon('left', { size: 18, flip: true }), t('signin.back'))));
   state.flash = null;

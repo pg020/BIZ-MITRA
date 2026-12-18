@@ -35,7 +35,7 @@ class VoiceServiceTest {
         VoiceService service = new VoiceService(gemini, new ObjectMapper());
         VoiceDtos.InterpretResponse res = service.interpret(new VoiceDtos.InterpretRequest(
                 "मेरा नाम आशा है उम्र 34 महिला", null, null, "hi", true, "#/onboarding", null,
-                List.of(new VoiceDtos.VisibleField("fullName", "Full name", "text", List.of()))));
+                List.of(new VoiceDtos.VisibleField("fullName", "Full name", "text", List.of())), List.of(), null));
 
         assertThat(res.source()).isEqualTo("GEMINI");
         assertThat(res.action()).isEqualTo("fill_fields");
@@ -50,7 +50,7 @@ class VoiceServiceTest {
 
         VoiceService service = new VoiceService(gemini, new ObjectMapper());
         VoiceDtos.InterpretResponse res = service.interpret(new VoiceDtos.InterpretRequest(
-                "open loans", null, null, "en", true, "#/dashboard", null, List.of()));
+                "open loans", null, null, "en", true, "#/dashboard", null, List.of(), List.of(), null));
 
         assertThat(res.source()).isEqualTo("LOCAL_FALLBACK");
         assertThat(res.action()).isEqualTo("navigate");
@@ -69,11 +69,27 @@ class VoiceServiceTest {
                         new VoiceDtos.VisibleField("revenue", "Monthly sales", "number", List.of()),
                         new VoiceDtos.VisibleField("expenses", "Monthly costs", "number", List.of()),
                         new VoiceDtos.VisibleField("customers", "Customers", "number", List.of())
-                )));
+                ), List.of(), null));
 
         assertThat(res.action()).isEqualTo("fill_fields");
         assertThat(res.fields()).containsEntry("revenue", "50000")
                 .containsEntry("expenses", "30000")
                 .containsEntry("customers", "120");
+    }
+
+    @Test
+    void refusesUnknownButtonsAndSecretFields() {
+        GeminiClient gemini = mock(GeminiClient.class);
+        when(gemini.generateJson(anyString(), anyInt())).thenReturn(Optional.of(
+                "{\"action\":\"press\",\"controlId\":\"c9\",\"spokenLanguage\":\"ta\",\"fields\":{\"code\":\"123456\",\"password\":\"x\",\"name\":\"Asha\"}}"));
+        VoiceService service = new VoiceService(gemini, new ObjectMapper());
+        VoiceDtos.InterpretResponse res = service.interpret(new VoiceDtos.InterpretRequest(
+                "press it", null, null, "en", true, "#/projects", null, List.of(),
+                List.of(new VoiceDtos.Control("c1", "New project", false)), null));
+
+        assertThat(res.action()).isEqualTo("ask");
+        assertThat(res.controlId()).isNull();
+        assertThat(res.spokenLanguage()).isEqualTo("ta");
+        assertThat(res.fields()).containsOnlyKeys("name");
     }
 }

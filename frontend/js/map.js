@@ -60,7 +60,7 @@ function loadLeaflet() {
 
 /* ---------- data ---------- */
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
-async function geocode(q) {
+export async function geocode(q) {
   const u = new URL('https://nominatim.openstreetmap.org/search');
   u.search = new URLSearchParams({ format: 'jsonv2', limit: '1', countrycodes: 'in', q }).toString();
   const r = await fetch(u, { headers: { Accept: 'application/json' } });

@@ -6,11 +6,12 @@ import { state, replaceHash } from '../state.js';
 import { api } from '../api.js';
 import { projectMeta, openProjectForm } from './projects.js';
 import { createMentorPanel } from './project/mentor.js';
+import { createBlueprintPanel } from './project/blueprint.js';
 import { createPlanPanel } from './project/plan.js';
 import { createTasksPanel } from './project/tasks.js';
 import { createSlidesPanel } from './project/slides.js';
 
-const TABS = ['mentor', 'plan', 'tasks', 'slides'];
+const TABS = ['mentor', 'blueprint', 'plan', 'tasks', 'slides'];
 
 /** Shared per-project data so Tasks and Slides always agree. */
 function createStore(project) {
@@ -42,6 +43,7 @@ export default function projectView(ctx) {
   const id = ctx.params.id;
   let tab = TABS.includes(ctx.query.get('tab')) ? ctx.query.get('tab') : 'mentor';
   const root = h('div', { class: 'page page-project' });
+  const isNew = ctx.query.get('new') === '1';   // just created: make the first blueprint without asking
   const panels = {};
   let store = null;
   let dead = false;
@@ -63,7 +65,7 @@ export default function projectView(ctx) {
   }
 
   function buildTabs() {
-    const tablist = h('div', { class: 'tabs tabs-4', role: 'tablist', 'aria-label': t('project.sections') });
+    const tablist = h('div', { class: 'tabs tabs-4 tabs-5', role: 'tablist', 'aria-label': t('project.sections') });
     const els = {};
     const show = (name, { focus = false, init = false } = {}) => {
       const prev = tab;
@@ -97,10 +99,11 @@ export default function projectView(ctx) {
     const panelHost = h('div', { class: 'panels' });
     mount(body, tablist, panelHost);
     show(tab, { init: true });
+    if (isNew) replaceHash(`#/projects/${encodeURIComponent(id)}?tab=${tab}`);   // a reload must not make it again
   }
 
   function makePanel(name) {
-    const p = { mentor: createMentorPanel, plan: createPlanPanel, tasks: createTasksPanel, slides: createSlidesPanel }[name](store);
+    const p = { mentor: createMentorPanel, blueprint: (s) => createBlueprintPanel(s, { auto: isNew }), plan: createPlanPanel, tasks: createTasksPanel, slides: createSlidesPanel }[name](store);
     p.el.id = `ppnl-${name}`; p.el.setAttribute('role', 'tabpanel'); p.el.setAttribute('aria-labelledby', `ptab-${name}`); p.el.classList.add('tabpanel');
     return p;
   }

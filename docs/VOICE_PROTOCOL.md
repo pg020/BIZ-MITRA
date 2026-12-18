@@ -25,8 +25,9 @@ POST /api/voice/interpret  (backend VoiceController → VoiceService → GeminiC
 Structured JSON Response:
 {
   "transcript": "…",
-  "action": "navigate | fill_fields | mentor_ask | language | theme | sign_out | help | none",
-  "target": "dashboard | projects | newproject | prices | loans | legal | profile | onboarding | mentor | plan | tasks | slides | map | analyse | home | welcome",
+  "action": "navigate | fill_fields | press | ask | mentor_ask | language | theme | sign_out | help | none",
+  "controlId": "c3",
+  "target": "bizai | analysis | radar | blueprint | dashboard | projects | newproject | prices | loans | legal | profile | onboarding | mentor | plan | tasks | slides | map | analyse | home | welcome",
   "languageCode": "bn",
   "themeMode": "dark | light",
   "fields": { "fullName": "Asha", "age": "34", "gender": "FEMALE" },
@@ -38,9 +39,13 @@ Structured JSON Response:
   │
   ▼
 Frontend Execution (voice.js → executeAiResult / applyFields):
-  - fill_fields: populates matching input/select/textarea/checkbox/radio elements,
-    fires input/change events, highlights fields, and clicks submit when submit=true
-  - navigate / mentor_ask / language / theme / sign_out: executes directly
+  - fill_fields: fills only visible, non-secret fields, then reads back what they really contain;
+    submit=true only points at the button (search forms excepted) - the person presses it
+  - press: only safe controls are pressed; delete, sign out, save, submit are highlighted instead
+  - sign_out: never signs out; opens Account & security and highlights the button
+  - ask: speaks one question; the next answer is sent with it ("previous")
+  - navigate / mentor_ask (goes to Biz AI) / language / theme: executes directly
+  Rules live in frontend/js/voice-controls.js; see docs/UPGRADE_NOTES.md section 4
   - speaks reply aloud via speechSynthesis when a matching voice exists
 ```
 
@@ -49,6 +54,6 @@ Frontend Execution (voice.js → executeAiResult / applyFields):
 - **Switch language:** *"Switch to Bengali"* / *"বাংলা ভাষা চালু করো"* / *"தமிழ்"*
 - **Fill Onboarding / Profile:** *"My name is Asha Devi, age 34, female, manual mode, save"* / *"मेरा नाम आशा देवी है, उम्र 34, महिला"*
 - **Create a Business Project:** *"Create a food project called Chai Corner in Pune with budget 100000"*
-- **Fill Sales Planner:** *"Monthly sales 45000, monthly costs 28000, 150 customers, 2 people working, analyse"*
+- **Fill Sales Planner:** *"Today's sales 1500, costs 1200, 40 customers, 2 people working"*
 - **Search Wholesale Prices / Loans:** *"Search rice prices in Delhi"* / *"Find 2 lakh loan for women bakery"*
 - **Navigate anywhere:** *"Open loans"*, *"Open tasks"*, *"Open slides"*, *"Dark theme"*

@@ -56,17 +56,22 @@ springdoc:
 
 app:
   cors:
-    allowed-origins: ${APP_CORS_ORIGINS:http://localhost:5173,http://localhost:3000}
+    allowed-origins: ${APP_CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000}
   supabase:
     url: ${SUPABASE_URL:}
     anon-key: ${SUPABASE_ANON_KEY:}
     jwt-secret: ${SUPABASE_JWT_SECRET:}
     issuer: ${SUPABASE_JWT_ISSUER:}
     audience: ${SUPABASE_JWT_AUDIENCE:authenticated}
+    service-role-key: ${SUPABASE_SERVICE_ROLE_KEY:}
   gemini:
     api-key: ${GEMINI_API_KEY:}
     model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
     timeout-seconds: ${GEMINI_TIMEOUT_SECONDS:20}
+    base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
+  maps:
+    api-key: ${GOOGLE_MAPS_API_KEY:}
+    base-url: ${GOOGLE_MAPS_BASE_URL:https://places.googleapis.com}
 
 logging:
   level:

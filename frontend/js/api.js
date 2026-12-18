@@ -93,5 +93,18 @@ export const api = {
   legalChecklist: (q) => request('GET', '/api/legal/checklist', { query: q }),
   explainLegal: (id, language) => request('POST', `/api/legal/explain/${enc(id)}`, { query: { language } }),
 
-  voiceInterpret: (b) => request('POST', '/api/voice/interpret', { body: b, auth: false }),
+  // sends the sign-in when there is one: founders get a higher daily limit than guests
+  voiceInterpret: (b) => request('POST', '/api/voice/interpret', { body: b }),
+
+  listChats: () => request('GET', '/api/assistant/chats'),
+  getChat: (id) => request('GET', `/api/assistant/chats/${enc(id)}`),
+  renameChat: (id, title) => request('PATCH', `/api/assistant/chats/${enc(id)}`, { body: { title } }),
+  deleteChat: (id) => request('DELETE', `/api/assistant/chats/${enc(id)}`),
+  askBizAi: (b) => request('POST', '/api/assistant/chat', { body: b }),
+  askAsGuest: (b) => request('POST', '/api/guest/chat', { body: b, auth: false }),
+
+  getBlueprint: (id) => request('GET', `/api/projects/${enc(id)}/blueprint`),
+  makeBlueprint: (id) => request('POST', `/api/projects/${enc(id)}/blueprint`),
+
+  radarScan: (b) => request('POST', '/api/radar', { body: b }),
 };

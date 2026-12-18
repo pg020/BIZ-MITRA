@@ -47,4 +47,7 @@ public final class ProfileDtos {
             String assistanceMode
     ) {
     }
+
+    public record DeleteResponse(boolean signInRemoved) {
+    }
 }

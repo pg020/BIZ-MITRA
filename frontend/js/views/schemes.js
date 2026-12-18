@@ -45,6 +45,7 @@ function schemeCard(s) {
     } catch (e) { mount(explainHost, errorState(e, () => btn.click())); }
     finally { btn.disabled = false; }
   });
+  if (!state.session) btn.hidden = true;
   const apply = extLink(s.applyUrl, t('sch.apply'), { cls: 'btn btn-small btn-quiet' });
   const rate = [s.interestRateRange, s.rateType ? `(${enumLabel('rateType', s.rateType) || s.rateType})` : ''].filter(Boolean).join(' ');
   const more = detailsToggle([dlRow(t('sch.fees'), s.fees), dlRow(t('sch.collateral'), s.collateral), dlRow(t('sch.eligibility'), asText(s.eligibility)), dlRow(t('sch.documents'), asText(s.documents))]);
@@ -87,14 +88,15 @@ export default function schemes(ctx) {
     h('label', { class: 'choice', for: profileId }, h('input', { type: 'checkbox', id: profileId, name: 'forProfile' }), h('span', {}, h('strong', { text: t('sch.match') }), profileHint)),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn btn-primary' }, icon('search', { size: 20 }), t('sch.aiAsk'))),
   ]);
+  if (!state.session) { form.elements.forProfile.closest('label').hidden = true; mount(aiHost, notice('info', t('guest.ai'))); }
   let seq = 0;
   async function load() {
     const my = ++seq; const f = form.elements;
     const q = { category: f.category.value, demographic: f.demographic.value, amount: f.amount.value, forProfile: f.forProfile.checked ? 'true' : '' };
     const aiBody = { query: f.query.value.trim(), category: f.category.value || null, demographic: f.demographic.value || null, amount: f.amount.value ? Number(f.amount.value) : null, forProfile: f.forProfile.checked, language: state.profile?.preferredLanguage || getLang() };
-    mount(aiHost, h('div', { class: 'ai-panel' }, h('p', { class: 'hint', text: t('sch.aiLoading') }), skeleton(3)));
+    if (state.session) mount(aiHost, h('div', { class: 'ai-panel' }, h('p', { class: 'hint', text: t('sch.aiLoading') }), skeleton(3)));
     mount(host, skeleton(4, 'sk-card'), skeleton(4, 'sk-card'));
-    const [aiRes, dirRes] = await Promise.allSettled([api.aiSchemes(aiBody), api.listSchemes(q)]);
+    const [aiRes, dirRes] = await Promise.allSettled([state.session ? api.aiSchemes(aiBody) : null, api.listSchemes(q)]);
     if (my !== seq) return;
 
     if (aiRes.status === 'fulfilled' && aiRes.value) {
@@ -106,7 +108,7 @@ export default function schemes(ctx) {
         a.summary && h('p', { class: 'explain-text' }, richText(a.summary)),
         (a.schemes || []).length ? h('div', { class: 'card-grid card-grid-wide' }, a.schemes.map(aiSchemeCard)) : null,
         a.disclaimer && h('p', { class: 'disclaimer', text: a.disclaimer })));
-    } else {
+    } else if (state.session) {
       mount(aiHost, null);
     }
 

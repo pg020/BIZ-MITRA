@@ -47,7 +47,7 @@ function aiMarketCard(m) {
   return h('article', { class: 'card supplier-card' },
     h('div', { class: 'row-between' }, h('h2', { text: m.name }), chip(enumLabel('supplierType', m.type || 'WHOLESALER'), 'chip-cat')),
     m.location && h('p', { class: 'meta-line' }, icon('pin', { size: 18 }), m.location),
-    m.phone && h('p', { class: 'meta-line' }, icon('phone', { size: 18 }), m.phone),
+    m.phone && h('p', { class: 'meta-line' }, icon('phone', { size: 18 }), m.phone, ' ', h('span', { class: 'badge badge-assume', text: enumLabel('priceSource', 'AI_ESTIMATE') })),
     (m.materials || []).length ? h('p', { class: 'chips' }, m.materials.map((mat) => chip(mat))) : null,
     h('div', { class: 'card-actions' },
       call && h('a', { class: 'btn btn-small btn-primary', href: call }, icon('phone', { size: 18 }), `${t('sup.call')} ${m.phone || ''}`),
@@ -109,7 +109,7 @@ function supplierCard(s) {
   });
   const renderPrices = () => mount(tableHost, priceTable(prices || []));
   const details = h('details', { class: 'prices-details' }, h('summary', {}, t('sup.prices'), prices ? ` (${prices.length})` : ''),
-    tableHost, h('details', { class: 'add-price' }, h('summary', { text: t('sup.addPriceTitle') }), form));
+    tableHost, state.session && h('details', { class: 'add-price' }, h('summary', { text: t('sup.addPriceTitle') }), form));
   details.addEventListener('toggle', async () => {
     if (!details.open || prices) { if (details.open) renderPrices(); return; }
     mount(tableHost, skeleton(3));
@@ -144,7 +144,7 @@ export default function suppliers(ctx) {
     mount(listHost, skeleton(2, 'sk-card'));
     const lang = state.profile?.preferredLanguage || getLang();
     const [aiRes, dbRes] = await Promise.allSettled([
-      api.aiSuppliers({ material: v.material, location: v.location, query: v.q, language: lang }),
+      state.session ? api.aiSuppliers({ material: v.material, location: v.location, query: v.q, language: lang }) : null,
       api.searchSuppliers(v),
     ]);
     if (my !== seq) return;
@@ -159,6 +159,8 @@ export default function suppliers(ctx) {
         r.summary && h('p', { class: 'explain-text' }, richText(r.summary)),
         markets.length ? h('div', { class: 'card-grid card-grid-wide' }, markets.map(aiMarketCard)) : emptyState({ art: storeArt(), title: t('sup.emptyTitle'), text: t('sup.aiEmpty') }),
         r.disclaimer && h('p', { class: 'disclaimer', text: r.disclaimer })));
+    } else if (!state.session) {
+      mount(aiHost, notice('info', t('guest.ai')));
     } else {
       mount(aiHost, aiRes.status === 'rejected' ? errorState(aiRes.reason, search) : null);
     }
@@ -173,7 +175,7 @@ export default function suppliers(ctx) {
       if (realRows.length) {
         mount(listHost, h('h2', { text: t('sup.communityTitle'), style: 'grid-column:1/-1;margin:0' }), realRows.map(supplierCard));
       } else {
-        mount(listHost, null);
+        mount(listHost, state.session ? null : emptyState({ art: storeArt(), title: t('sup.emptyTitle') }));
       }
     } else {
       mount(listHost, null);

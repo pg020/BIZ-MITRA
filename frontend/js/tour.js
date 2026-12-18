@@ -3,6 +3,7 @@
 import { h, icon, mount, prefersReducedMotion } from './ui.js';
 import { t } from './i18n.js';
 import { state } from './state.js';
+import { say, hush } from './guide.js';
 
 // page → steps; a step is one callout, or a group of callouts shown together on a wide screen.
 // callout = [what to light up, title key (mostly strings the page already uses), text key]
@@ -31,6 +32,10 @@ const TOURS = {
     ['.filters', 'legal.title', 'tour.lic.pick'],
     ['.filters [type="submit"]', 'legal.show', 'tour.lic.show'],
   ],
+  bizai: [
+    ['.biz-composer', 'nav.bizai', 'tour.biz.ask'],
+    ['.biz-tools', 'biz.tools', 'tour.biz.tools'],
+  ],
   roadmap: [['.road-grid', 'road.title', 'tour.road.cards']],
   profile: [
     ['.pf-nav', 'profile.title', 'tour.prof.nav'],
@@ -57,7 +62,7 @@ const TOURS = {
 export function tourPage() {
   const [path, qs] = location.hash.replace(/^#\/?/, '').split('?');
   const [a, b] = path.split('/');
-  if (a === 'projects' && b) { const tab = new URLSearchParams(qs || '').get('tab') || 'mentor'; return TOURS[`project-${tab}`] ? `project-${tab}` : 'project-mentor'; }
+  if (a === 'projects' && b) { const tab = new URLSearchParams(qs || '').get('tab') || 'mentor'; if (tab === 'blueprint') return ''; return TOURS[`project-${tab}`] ? `project-${tab}` : 'project-mentor'; }
   if (a === 'tools') return { suppliers: 'prices', schemes: 'loans', legal: 'licences' }[b] || '';
   return TOURS[a] ? a : '';
 }
@@ -74,7 +79,7 @@ export function stopTour() { clearTimeout(timer); active?.close(false); }
 export function autoTour() {
   stopTour();
   const page = tourPage();
-  if (!state.session || !page || seen(page)) return;
+  if (!state.session || !page || seen(page)) return false;
   let tries = 0;
   const tick = () => {
     if (tourPage() !== page) return;
@@ -83,6 +88,7 @@ export function autoTour() {
     startTour(page);
   };
   timer = setTimeout(tick, 1100);
+  return true;
 }
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -162,11 +168,12 @@ export function startTour(page = tourPage()) {
       window.scrollTo({ top: Math.max(0, window.scrollY + top - Math.max(head + (n3(steps[i]) ? 110 : 0), room > 330 ? room / 2 + 30 : room - 170)), behavior: 'instant' });
     } else window.scrollTo({ top: 0, behavior: 'instant' });
     place(); next.focus({ preventScroll: true });
+    say(steps[i].map(([, title, text]) => `${t(title)}. ${t(text)}`).join(' '));
   }
 
   function close(finished) {
     if (!active) return;
-    active = null;
+    active = null; hush();
     if (finished) markSeen(page);
     resize.disconnect();
     window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true);

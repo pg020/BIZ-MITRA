@@ -11,6 +11,9 @@ public interface MentorMessageRepository extends JpaRepository<MentorMessage, UU
 
     List<MentorMessage> findByProjectIdOrderByCreatedAtDesc(UUID projectId, Pageable pageable);
 
+    List<MentorMessage> findByProjectIdAndSenderOrderByCreatedAtDesc(UUID projectId, MentorMessage.Sender sender,
+                                                                     Pageable pageable);
+
     long countByProjectId(UUID projectId);
 
     void deleteByProjectId(UUID projectId);

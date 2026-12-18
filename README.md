@@ -30,3 +30,8 @@ Copy-Item .env.example .env   # then fill Supabase + Gemini values
 - **Backend (`M0–M5`, `M7`):** Implemented and verified with 38 unit tests, 4 `DatabaseBootIT` tests (embedded PostgreSQL), and live Supabase PostgreSQL + Supabase Auth (ES256 JWKS, Google OAuth, Resend SMTP 6-digit email OTP) + live Gemini AI (`gemini-3.5-flash-lite`) with `LOCAL_FALLBACK`.
 - **Frontend (`M6`):** Implemented in [`frontend/`](frontend/README.md) and verified end-to-end in a live browser against the running backend (`0` console errors, `0` failed requests).
 - **Remaining for production (`M8`):** Rotating the dev DB password and deploying backend + frontend with production URLs/CORS.
+
+## Version 9
+
+Biz AI tab, project blueprints, Analysis, AI Radar, guest mode, daily sales numbers, safer voice control and voice help.
+**Before deploying, run the V6 SQL in Supabase** - see [`docs/UPGRADE_NOTES.md`](docs/UPGRADE_NOTES.md).

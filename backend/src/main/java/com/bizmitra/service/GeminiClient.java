@@ -26,6 +26,8 @@ public class GeminiClient {
 
     private static final Logger log = LoggerFactory.getLogger(GeminiClient.class);
 
+    private static final Duration RETRY_BUDGET = Duration.ofSeconds(35);
+
     private final AppProperties props;
     private final RestClient restClient;
     private final AtomicBoolean missingKeyLogged = new AtomicBoolean(false);
@@ -36,7 +38,7 @@ public class GeminiClient {
         factory.setConnectTimeout(Duration.ofSeconds(5));
         factory.setReadTimeout(Duration.ofSeconds(Math.max(5, props.gemini().timeoutSeconds())));
         this.restClient = builder
-                .baseUrl("https://generativelanguage.googleapis.com")
+                .baseUrl(props.gemini().baseUrl())
                 .requestFactory(factory)
                 .build();
     }
@@ -88,6 +90,19 @@ public class GeminiClient {
                         "responseMimeType", "application/json")));
     }
 
+    /** Text answer about an attached picture or PDF. */
+    public Optional<String> generateWithFile(String prompt, String fileBase64, String mimeType, int maxOutputTokens) {
+        return callGemini(Map.of(
+                "contents", List.of(Map.of(
+                        "role", "user",
+                        "parts", List.of(
+                                Map.of("inlineData", Map.of("mimeType", mimeType, "data", fileBase64)),
+                                Map.of("text", prompt)))),
+                "generationConfig", Map.of(
+                        "temperature", 0.6,
+                        "maxOutputTokens", maxOutputTokens)));
+    }
+
     private Optional<String> callGemini(Map<String, Object> payload) {
         if (!StringUtils.hasText(props.gemini().apiKey())) {
             if (missingKeyLogged.compareAndSet(false, true)) {
@@ -96,12 +111,13 @@ public class GeminiClient {
             return Optional.empty();
         }
 
+        long started = System.nanoTime();
         for (int attempt = 1; attempt <= 4; attempt++) {
             try {
                 JsonNode response = restClient.post()
                         .uri(uri -> uri.path("/v1beta/models/{model}:generateContent")
-                                .queryParam("key", props.gemini().apiKey())
                                 .build(props.gemini().model()))
+                        .header("x-goog-api-key", props.gemini().apiKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .body(payload)
                         .retrieve()
@@ -115,6 +131,10 @@ public class GeminiClient {
                 }
             } catch (Exception e) {
                 log.warn("Gemini request failed: {} (attempt {})", e.getClass().getSimpleName(), attempt);
+            }
+            // the browser gives up after 70 seconds, so do not start another slow attempt near that limit
+            if (System.nanoTime() - started > RETRY_BUDGET.toNanos()) {
+                return Optional.empty();
             }
             if (attempt < 4) {
                 sleep(500L * attempt);

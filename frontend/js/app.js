@@ -2,6 +2,7 @@
 import { h, icon, mount, clear, toast, confirmDialog, errorText, prefersReducedMotion, stopSpeaking } from './ui.js';
 import { t, getLang, setLang, applyDocLang, langMeta } from './i18n.js';
 import './i18n-extra.js';
+import './i18n-v9.js';
 import { getTheme, toggleTheme } from './theme.js';
 import { sunArt, moonArt, brandMark } from './art.js';
 import { openMenu } from './drawer.js';
@@ -10,6 +11,7 @@ import { showAuthOverlay } from './overlay.js';
 import { openLanguagePicker } from './langpicker.js';
 import { openSearch } from './search.js';
 import { autoTour, startTour, stopTour, tourPage } from './tour.js';
+import { initGuide, guidePage } from './guide.js';
 import { state, navigate, isDirty } from './state.js';
 import * as auth from './auth.js';
 import { api, configureApi } from './api.js';
@@ -23,7 +25,10 @@ import suppliers from './views/suppliers.js';
 import schemes from './views/schemes.js';
 import legal from './views/legal.js';
 import profile from './views/profile.js';
-import mentorPage from './views/mentor.js';
+import bizai from './views/bizai.js';
+import analysis from './views/analysis.js';
+import radar from './views/radar.js';
+import needAccount from './views/needaccount.js';
 import roadmap from './views/roadmap.js';
 
 const main = document.getElementById('main');
@@ -37,7 +42,7 @@ let signingOut = false;  // the founder is signing out on purpose: do not report
 /* ---------- session ---------- */
 async function bootstrapSession() {
   const r = await api.session();             // idempotent
-  state.profile = r.profile;
+  state.profile = r.profile; setGuest(false);
   // A language picked at "Get started" wins over the one saved earlier in the profile.
   let picked = false;
   try { picked = sessionStorage.getItem('bm.langPicked') === '1'; sessionStorage.removeItem('bm.langPicked'); } catch { /* ignore */ }
@@ -96,14 +101,21 @@ configureApi({
 const NAV = [
   ['#/dashboard', 'grid', 'nav.dashboard', 'dashboard'],
   ['#/projects', 'folder', 'nav.projects', 'projects'],
-  ['#/tools/suppliers', 'store', 'nav.prices', 'tools/suppliers'],
+  ['#/analysis', 'bars', 'ana.nav', 'analysis', 'desktop-only'],
+  ['#/tools/suppliers', 'tag', 'nav.prices', 'tools/suppliers'],
   ['#/tools/schemes', 'bank', 'nav.loans', 'tools/schemes'],
-  ['#/tools/legal', 'clipboard', 'nav.legal', 'tools/legal'],
+  ['#/tools/legal', 'doc', 'nav.legal', 'tools/legal', 'desktop-only'],
   ['#/roadmap', 'map', 'nav.roadmap', 'roadmap', 'desktop-only'],
+  ['#/bizai', 'spark', 'nav.bizai', 'bizai'],
   ['#/profile', 'user', 'nav.profile', 'profile'],
 ];
-// the menu and search also list the AI page
-const ALL_PAGES = [...NAV, ['#/mentor', 'spark', 'land.f1.t', 'mentor']];
+// the menu and search also list the radar
+const ALL_PAGES = [...NAV, ['#/radar', 'radar', 'rad.t', 'radar']];
+/* what a guest can open: pages that need no account on the server either */
+const GUEST = ['bizai', 'suppliers', 'schemes', 'legal', 'roadmap'];
+const GUEST_NAV = ['#/bizai', '#/tools/suppliers', '#/tools/schemes', '#/tools/legal', '#/roadmap'].map((x) => NAV.find((n) => n[0] === x).slice(0, 4));
+const setGuest = (on) => { state.guest = on; try { if (on) sessionStorage.setItem('bm.guest', '1'); else sessionStorage.removeItem('bm.guest'); } catch { /* ignore */ } };
+state.hooks.startGuest = () => { setGuest(true); navigate('#/bizai'); };
 function activeKey() {
   const p = location.hash.replace(/^#\/?/, '').split('?')[0];
   return ALL_PAGES.map((n) => n[3]).find((k) => p === k || p.startsWith(`${k}/`)) || '';
@@ -122,9 +134,10 @@ function renderChrome() {
   const themeBtn = h('button', { type: 'button', role: 'switch', 'aria-checked': String(getTheme() === 'dark'), class: 'theme-toggle', 'aria-label': t('theme.dark'), onclick: (e) => {
     toggleTheme(); e.currentTarget.setAttribute('aria-checked', String(getTheme() === 'dark'));
   } }, sunArt(), moonArt());
-  const menuBtn = h('button', { type: 'button', class: 'menu-btn', 'aria-label': t('menu.open'), 'aria-haspopup': 'dialog', onclick: () => openMenu({ nav: ALL_PAGES, activeKey: activeKey(), onTour: signed && tourPage() ? () => startTour() : null }) }, icon('menu', { size: 26 }));
+  const menuBtn = h('button', { type: 'button', class: 'menu-btn', 'aria-label': t('menu.open'), 'aria-haspopup': 'dialog', onclick: () => openMenu({ nav: signed ? ALL_PAGES : GUEST_NAV, activeKey: activeKey(), onTour: signed && tourPage() ? () => startTour() : null }) }, icon('menu', { size: 26 }));
   const onSignIn = location.hash.startsWith('#/welcome');
-  document.body.classList.toggle('signed-out', !signed);
+  const guest = !signed && state.guest;
+  document.body.classList.toggle('signed-out', !signed && !guest);
   const home = signed ? '#/dashboard' : '#/';
   mount(header,
     h('div', { class: 'header-inner' },
@@ -137,10 +150,10 @@ function renderChrome() {
       h('div', { class: 'header-tools' },
         !signed && !onSignIn && h('a', { class: 'btn btn-quiet btn-small', href: '#/welcome', text: t('nav.signin') }),
         h('div', { class: 'header-opts' }, langBtn, themeBtn, signed && tourPage() && tourBtn), signed && avatar)));
-  if (!signed) { nav.hidden = true; clear(nav); return; }
+  if (!signed && !guest) { nav.hidden = true; clear(nav); return; }
   nav.hidden = false;
   const key = activeKey();
-  mount(nav, h('ul', {}, NAV.map(([href, ic, label, k, extra]) => h('li', { class: extra || '' }, h('a', { href, class: 'nav-link', 'aria-current': k === key ? 'page' : undefined }, icon(ic, { size: 24 }), h('span', { text: t(label) }))))));
+  mount(nav, h('ul', {}, (guest ? GUEST_NAV : NAV).map(([href, ic, label, k, extra]) => h('li', { class: extra || '' }, h('a', { href, class: 'nav-link', 'aria-current': k === key ? 'page' : undefined }, icon(ic, { size: 24 }), h('span', { text: t(label) }))))));
 }
 
 /* ---------- router ---------- */
@@ -158,11 +171,13 @@ function resolve(segs) {
   if (a === 'projects') return b ? 'project' : 'projects';
   if (a === 'tools' && ['suppliers', 'schemes', 'legal'].includes(b)) return b;
   if (a === 'profile') return 'profile';
-  if (a === 'mentor') return 'mentor';
+  if (a === 'bizai' || a === 'mentor') return 'bizai';   // '#/mentor' is the older address of this page
+  if (a === 'analysis') return 'analysis';
+  if (a === 'radar') return 'radar';
   if (a === 'roadmap') return 'roadmap';
   return 'home';
 }
-const VIEWS = { landing, dashboard, welcome, onboarding, projects, project: projectView, suppliers, schemes, legal, profile, mentor: mentorPage, roadmap };
+const VIEWS = { landing, dashboard, welcome, onboarding, projects, project: projectView, suppliers, schemes, legal, profile, bizai, analysis, radar, roadmap, needAccount };
 
 function redirect(hash) { history.replaceState(null, '', hash); lastHash = hash; }
 
@@ -171,7 +186,11 @@ function route({ keepScroll = false } = {}) {
   if (!keepScroll) document.querySelectorAll('dialog.modal[open]').forEach((d) => d.close());
   const { segs, query } = parse();
   let name = resolve(segs);
-  if (!state.session) { if (name === 'home') name = 'landing'; else if (name !== 'welcome') { redirect('#/'); name = 'landing'; } }
+  if (!state.session) {
+    if (name === 'home') name = 'landing';
+    else if (name !== 'welcome' && state.guest) { if (!GUEST.includes(name)) name = 'needAccount'; }
+    else if (name !== 'welcome') { redirect('#/'); name = 'landing'; }
+  }
   else if (onboardingPending() && name !== 'onboarding' && name !== 'profile') { redirect('#/onboarding'); name = 'onboarding'; }
   else if (name === 'welcome' || name === 'home') { redirect('#/dashboard'); name = 'dashboard'; }
   else if (name === 'onboarding' && !onboardingPending() && !state.profile) { redirect('#/projects'); name = 'projects'; }
@@ -194,7 +213,7 @@ function route({ keepScroll = false } = {}) {
   };
   if (document.startViewTransition && !prefersReducedMotion() && !keepScroll) { const vt = document.startViewTransition(swap); [vt.ready, vt.finished, vt.updateCallbackDone].forEach((p) => p?.catch?.(() => {})); }
   else swap();
-  if (!keepScroll) autoTour();
+  if (!keepScroll) { if (!autoTour()) guidePage(name); }
 }
 window.addEventListener('bm:tab', () => autoTour());   // project tabs change without a route change
 window.addEventListener('keydown', (e) => {
@@ -238,11 +257,12 @@ const cameFromCallback = () => { try { return new URL(document.referrer).pathnam
 let fromGoogle = cameFromCallback() && location.hash === '#/' && performance.getEntriesByType('navigation')[0]?.type === 'navigate';
 
 async function boot() {
-  applyDocLang(); renderChrome();
+  applyDocLang(); initGuide(); renderChrome();
   const overlay = fromGoogle ? showAuthOverlay('in') : null;
   fromGoogle = false;
   mount(main, h('div', { class: 'page boot' }, h('div', { class: 'spinner big', role: 'status', 'aria-label': t('common.loading') })));
   if (!navigator.onLine) document.getElementById('offline').hidden = false;
+  try { state.guest = sessionStorage.getItem('bm.guest') === '1'; } catch { /* ignore */ }
   try { state.meta = await auth.fetchMeta(); }
   catch (e) { await overlay?.done({ now: true }); bootError(e, boot); return; }
   try {

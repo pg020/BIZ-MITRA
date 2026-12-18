@@ -68,11 +68,11 @@ export default function projects(ctx) {
   let list = [];
   const cleanups = [];
   const listEl = h('div', { class: 'card-grid proj-grid', 'aria-live': 'polite' });
-  const newBtn = h('button', { type: 'button', class: 'btn btn-primary', onclick: () => openCreate() }, icon('plus', { size: 20 }), t('projects.new'));
+  const newBtn = h('button', { type: 'button', class: 'btn btn-primary', 'data-voice': 'ok', onclick: () => openCreate() }, icon('plus', { size: 20 }), t('projects.new'));
 
   function openCreate() {
     const idea = getSavedIdea();
-    openProjectForm({ defaults: { description: idea }, onSaved: (saved) => { if (idea) clearSavedIdea(); navigate(`#/projects/${saved.id}`); } });
+    openProjectForm({ defaults: { description: idea }, onSaved: (saved) => { if (idea) clearSavedIdea(); navigate(`#/projects/${encodeURIComponent(saved.id)}?tab=blueprint&new=1`); } });
   }
 
   const card = (p) => {
@@ -96,7 +96,7 @@ export default function projects(ctx) {
     // lightValue: the light design names the business on the Plan tile, the dark one shows the stage (CSS shows one)
     const tile = (href, ic, tone, label, value, lightValue) => h('a', { class: 'pc-tile', href }, h('span', { class: `round-ic ${tone}` }, icon(ic, { size: 24 })), h('span', { class: 'pc-tile-t' }, h('small', { text: label }), h('strong', { class: lightValue ? 'in-dark' : '', text: value }), lightValue && h('strong', { class: 'in-light', text: lightValue })), h('span', { class: 'sr-only', text: p.name }));
     const menu = h('details', { class: 'pc-menu' }, h('summary', { 'aria-label': t('proj.more', { name: p.name }) }, icon('dots', { size: 22 })),
-      h('ul', {}, ['mentor', 'plan', 'tasks', 'slides'].map((k) => h('li', {}, h('a', { href: `${base}?tab=${k}`, text: t(`tab.${k}`) })))));
+      h('ul', {}, ['mentor', 'blueprint', 'plan', 'tasks', 'slides'].map((k) => h('li', {}, h('a', { href: `${base}?tab=${k}`, text: t(`tab.${k}`) })))));
     menu.addEventListener('focusout', (e) => { if (!menu.contains(e.relatedTarget)) setTimeout(() => { menu.open = false; }, 150); });
     menu.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.open) { menu.open = false; menu.querySelector('summary').focus(); } });
     return h('article', { class: 'card project-card' },

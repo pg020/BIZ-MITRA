@@ -10,7 +10,7 @@ function openDeleteAccount(email) {
   const id = nextId('del');
   const status = statusLine();
   const body = h('div', { class: 'form' });
-  const input = h('input', { id, type: 'email', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: email });
+  const input = h('input', { id, type: 'email', 'data-no-voice': true, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: email });
   const go = h('button', { type: 'button', class: 'btn btn-danger', disabled: true }, icon('trash', { size: 20 }), t('sec.delBtn'));
   const cancel = () => h('button', { type: 'button', class: 'btn btn-quiet', text: t('common.cancel'), onclick: () => modal.close() });
   input.addEventListener('input', () => { go.disabled = !email || input.value.trim().toLowerCase() !== email.toLowerCase(); });
@@ -20,10 +20,11 @@ function openDeleteAccount(email) {
     try { await work(); } catch (e) { status.set('error', errorText(e)); btn.disabled = false; input.disabled = false; }
   };
   go.addEventListener('click', () => run(go, async () => {
-    if (await deleteAccount()) {
+    const done = await deleteAccount();
+    if (done) {
       clearDeviceData(); modal.close();
       await state.hooks.signOut();
-      toast(t('sec.deleted'), { type: 'success' });
+      toast(t(done === 'DATA' ? 'sec.dataOnly' : 'sec.deleted'), { type: 'success', timeout: done === 'DATA' ? 0 : 4200 });
       return;
     }
     status.set('idle');

@@ -171,7 +171,7 @@ const EN = {
 
   /* suppliers */
   "sup.title": "Godown and supplier prices", "sup.sub": "Find shops, wholesalers and godowns, and see the prices people have reported.", "sup.honestTitle": "Read this first",
-  "sup.honest": "Prices here are demo or community-reported, not live market rates. Every price shows its source and the date it was checked. Always call the supplier to confirm.",
+  "sup.honest": "Prices shown here are AI market estimates or community-reported rates, not live shop quotes. Every price shows its source and date. Confirm numbers and rates on Google Maps or with the supplier first.",
   "sup.searchLabel": "Search suppliers", "sup.fMaterial": "Material", "sup.fMaterialEx": "e.g. rice", "sup.fLocation": "Place", "sup.fLocationEx": "e.g. Delhi", "sup.fQ": "Any words", "sup.fQEx": "e.g. wholesale",
   "sup.emptyTitle": "No suppliers found", "sup.emptyText": "Try fewer words, or clear the search.", "sup.call": "Call", "sup.maps": "Open in Maps", "sup.prices": "Prices", "sup.noPrices": "No prices reported yet.",
   "sup.priceCaption": "Reported prices", "sup.material": "Material", "sup.unit": "Unit", "sup.price": "Price", "sup.source": "Source", "sup.checked": "Last checked", "sup.note": "Note",

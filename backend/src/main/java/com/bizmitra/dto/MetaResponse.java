@@ -15,7 +15,8 @@ public record MetaResponse(
         String supabaseUrl,
         String supabaseAnonKey,
         boolean authConfigured,
-        boolean geminiConfigured
+        boolean geminiConfigured,
+        boolean mapsConfigured
 ) {
     public record Language(String code, String name) {
     }

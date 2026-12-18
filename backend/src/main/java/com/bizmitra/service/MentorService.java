@@ -6,12 +6,14 @@ import com.bizmitra.entity.FounderProfile;
 import com.bizmitra.entity.MentorMessage;
 import com.bizmitra.repository.MentorMessageRepository;
 import com.bizmitra.util.LanguageDetector;
+import com.bizmitra.util.LanguageRequest;
 import com.bizmitra.util.Languages;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -34,17 +36,24 @@ public class MentorService {
         this.localMentor = localMentor;
     }
 
-    @Transactional
+    /** Not transactional on purpose: a slow AI answer must not hold one of the few database connections. */
     public MentorDtos.ChatResponse chat(FounderProfile profile, UUID projectId, MentorDtos.ChatRequest req) {
         BusinessProject project = projects.require(profile.getId(), projectId);
-        String detected = LanguageDetector.detect(req.message(),
-                StringUtils.hasText(req.language()) ? req.language() : profile.getPreferredLanguage());
+        String fallbackLanguage = StringUtils.hasText(req.language()) ? req.language() : profile.getPreferredLanguage();
+        if (isInternal(req.message())) {
+            // sales forecast and shop-type lookups: JSON for the app, not part of the founder's conversation
+            Optional<String> json = gemini.generateJson(req.message(), 1600);
+            String lang = Languages.isSupported(fallbackLanguage) ? fallbackLanguage : "en";
+            return new MentorDtos.ChatResponse(projectId, json.orElseGet(() -> localMentor.reply(lang)), lang,
+                    (json.isPresent() ? MentorMessage.Source.GEMINI : MentorMessage.Source.LOCAL_FALLBACK).name(),
+                    null, Instant.now());
+        }
+        String asked = askedLanguage(projectId, req.message());
+        String detected = asked != null ? asked : LanguageDetector.detect(req.message(), fallbackLanguage);
         MentorMessage.InputMode inputMode = req.inputMode() == null
                 ? MentorMessage.InputMode.TEXT : MentorMessage.InputMode.valueOf(req.inputMode());
 
-        List<MentorMessage> history = new ArrayList<>(
-                messages.findByProjectIdOrderByCreatedAtDesc(projectId, PageRequest.of(0, 10)));
-        Collections.reverse(history);
+        List<MentorMessage> history = conversation(projectId, 10);
 
         MentorMessage founderMessage = new MentorMessage();
         founderMessage.setProjectId(projectId);
@@ -79,11 +88,51 @@ public class MentorService {
     @Transactional(readOnly = true)
     public MentorDtos.ChatHistoryResponse history(FounderProfile profile, UUID projectId) {
         projects.require(profile.getId(), projectId);
-        List<MentorMessage> rows = new ArrayList<>(
-                messages.findByProjectIdOrderByCreatedAtDesc(projectId, PageRequest.of(0, 50)));
-        Collections.reverse(rows);
+        List<MentorMessage> rows = conversation(projectId, 50);
         return new MentorDtos.ChatHistoryResponse(projectId,
                 rows.stream().map(MentorDtos.MessageResponse::from).toList());
+    }
+
+    static boolean isInternal(String message) {
+        return message != null && (message.startsWith("[GROWTH_ANALYSIS]") || message.startsWith("[BUSINESS_TYPE]"));
+    }
+
+    /** Newest messages, oldest first, without the app's own JSON requests that older versions stored here. */
+    private List<MentorMessage> conversation(UUID projectId, int max) {
+        List<MentorMessage> rows = new ArrayList<>(
+                messages.findByProjectIdOrderByCreatedAtDesc(projectId, PageRequest.of(0, max * 4)));
+        Collections.reverse(rows);
+        List<MentorMessage> out = new ArrayList<>();
+        boolean skipReply = false;
+        for (MentorMessage m : rows) {
+            if (m.getSender() == MentorMessage.Sender.FOUNDER) {
+                skipReply = isInternal(m.getContent());
+                if (!skipReply) {
+                    out.add(m);
+                }
+            } else if (!skipReply) {
+                out.add(m);
+            } else {
+                skipReply = false;
+            }
+        }
+        return out.subList(Math.max(0, out.size() - max), out.size());
+    }
+
+    /** The language asked for in this message, or the last one asked for earlier in the conversation. */
+    private String askedLanguage(UUID projectId, String message) {
+        String now = LanguageRequest.find(message);
+        if (now != null) {
+            return now;
+        }
+        for (MentorMessage m : messages.findByProjectIdAndSenderOrderByCreatedAtDesc(projectId,
+                MentorMessage.Sender.FOUNDER, PageRequest.of(0, 200))) {
+            String earlier = isInternal(m.getContent()) ? null : LanguageRequest.find(m.getContent());
+            if (earlier != null) {
+                return earlier;
+            }
+        }
+        return null;
     }
 
     private String buildPrompt(BusinessProject project, List<MentorMessage> history, String message,

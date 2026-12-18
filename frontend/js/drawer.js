@@ -5,6 +5,7 @@ import { t, LANGS, getLang, setLang } from './i18n.js';
 import { state } from './state.js';
 import { getTheme, toggleTheme } from './theme.js';
 import { openVoice } from './voice.js';
+import { guideOn, setGuide } from './guide.js';
 
 export function openMenu({ nav, activeKey, onTour }) {
   const signed = !!state.session;
@@ -30,6 +31,7 @@ export function openMenu({ nav, activeKey, onTour }) {
   } else {
     append(body, [
       h('p', { class: 'drawer-h', text: t('menu.explore') }),
+      state.guest && nav.map(([href, ic, label, k]) => link(href, ic, t(label), k === activeKey)),
       link('#/', 'home', t('menu.home')),
       btn('spark', t('menu.what'), scrollTo('what')),
       btn('map', t('menu.how'), scrollTo('how')),
@@ -40,6 +42,7 @@ export function openMenu({ nav, activeKey, onTour }) {
   append(body, [
     h('p', { class: 'drawer-h', text: t('menu.settings') }),
     btn('mic', t('menu.speak'), openVoice),
+    btn(guideOn() ? 'mute' : 'speaker', t(guideOn() ? 'guide.off' : 'guide.on'), () => setGuide(!guideOn())),
     onTour && btn('info', t('tour.btn'), () => setTimeout(onTour, 60)),
     h('div', { class: 'drawer-field' }, h('label', { for: 'drawer-lang', class: 'hint', text: t('menu.language') }), sel),
     btn(getTheme() === 'dark' ? 'sun' : 'moon', themeLabel(), toggleTheme),

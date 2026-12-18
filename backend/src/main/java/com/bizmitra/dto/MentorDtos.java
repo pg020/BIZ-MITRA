@@ -16,7 +16,7 @@ public final class MentorDtos {
 
     public record ChatRequest(
             @NotBlank(message = "message is required")
-            @Size(max = 2000) String message,
+            @Size(max = 4000) String message,
             @Pattern(regexp = "^(TEXT|VOICE|SLIDES)$", message = "inputMode must be TEXT, VOICE or SLIDES")
             String inputMode,
             @Pattern(regexp = ProjectDtos.LANGUAGE_REGEX, message = "unsupported language") String language

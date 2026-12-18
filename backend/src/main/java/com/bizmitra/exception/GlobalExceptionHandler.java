@@ -5,6 +5,7 @@ import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.InvalidDataAccessResourceUsageException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -75,6 +76,18 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiError> handleNoResource(NoResourceFoundException ex, HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(error(404, "NOT_FOUND",
                 "Resource not found", request));
+    }
+
+    /** 42P01 = table does not exist: migration V6 has not been run on this database yet. */
+    @ExceptionHandler(InvalidDataAccessResourceUsageException.class)
+    public ResponseEntity<ApiError> handleMissingTable(InvalidDataAccessResourceUsageException ex,
+                                                       HttpServletRequest request) {
+        if (ex.getMostSpecificCause() instanceof java.sql.SQLException sql && "42P01".equals(sql.getSQLState())) {
+            log.error("A table is missing. Run the newest file in db/migration on this database: {}", sql.getMessage());
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(error(503, "FEATURE_NOT_READY",
+                    "This feature is not set up on the server yet", request));
+        }
+        return handleUnexpected(ex, request);
     }
 
     @ExceptionHandler(Exception.class)
