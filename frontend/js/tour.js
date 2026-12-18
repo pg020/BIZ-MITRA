@@ -1,9 +1,10 @@
 // Guided tour: a spotlight on one part of the page, a numbered bubble, and a Skip / dots / Next bar.
 // Runs once per page after sign-in (localStorage "bm.tour.<page>"); the Tour button replays it.
+// With a voice on the device each step is read out and the tour moves on by itself; at the end it asks what to do next.
 import { h, icon, mount, prefersReducedMotion } from './ui.js';
 import { t } from './i18n.js';
 import { state } from './state.js';
-import { say, hush } from './guide.js';
+import { talk, hush, askNext } from './guide.js';
 
 // page → steps; a step is one callout, or a group of callouts shown together on a wide screen.
 // callout = [what to light up, title key (mostly strings the page already uses), text key]
@@ -12,7 +13,7 @@ const TOURS = {
     [['.menu-btn', 'tour.menu.t', 'tour.menu.x'], ['.hdr-search', 'common.search', 'tour.dash.search'], ['.header-opts', 'tour.lang.t', 'tour.lang.x'], ['.site-nav ul', 'tour.nav.t', 'tour.nav.x']],
     [['.grow-form', 'grow.k', 'tour.dash.planner'], ['#map-panel', 'map.k', 'tour.dash.map']],
     [['.grow-result', 'grow.forecast', 'tour.dash.graph'], ['.dash-foot > :first-child', 'dash.recent', 'tour.dproj.x'], ['.dash-foot > :last-child', 'dash.quick', 'tour.tools.x']],
-    [['.kpi-grid', 'dash.k.health', 'tour.dash.kpi'], ['.voice-fab', 'voice.fill', 'tour.dash.mic']],
+    [['.kpi-grid', 'dash.k.health', 'tour.dash.kpi'], ['.voice-fab', 'voice.fab', 'tour.dash.mic']],
   ],
   projects: [
     ['.page-head .btn-primary', 'projects.new', 'tour.proj.new'],
@@ -114,7 +115,7 @@ export function startTour(page = tourPage()) {
     svg('rect', { class: 'tour-shade', width: '100%', height: '100%', mask: 'url(#tour-mask)' }), rims, arrows);
   const bubbles = h('div', { id: 'tour-b', 'aria-live': 'polite' });
   const dots = h('div', { class: 'tour-dots' }, steps.map((_, i) => h('button', { type: 'button', class: 'tour-dot', 'aria-label': t('tour.step', { n: i + 1, total: steps.length }), onclick: () => show(i) })));
-  const next = h('button', { type: 'button', class: 'btn btn-primary tour-next', 'aria-describedby': 'tour-b', onclick: () => (at < steps.length - 1 ? show(at + 1) : close(true)) });
+  const next = h('button', { type: 'button', class: 'btn btn-primary tour-next', 'aria-describedby': 'tour-b', onclick: () => (at < steps.length - 1 ? show(at + 1) : close(true, true)) });
   const foot = h('div', { class: 'tour-foot' }, h('button', { type: 'button', class: 'tour-skip', text: t('tour.skip'), onclick: () => close(true) }), dots, next);
   const root = h('div', { class: 'tour no-print', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('tour.btn') }, dim, bubbles, foot);
 
@@ -168,12 +169,17 @@ export function startTour(page = tourPage()) {
       window.scrollTo({ top: Math.max(0, window.scrollY + top - Math.max(head + (n3(steps[i]) ? 110 : 0), room > 330 ? room / 2 + 30 : room - 170)), behavior: 'instant' });
     } else window.scrollTo({ top: 0, behavior: 'instant' });
     place(); next.focus({ preventScroll: true });
-    say(steps[i].map(([, title, text]) => `${t(title)}. ${t(text)}`).join(' '));
+    // read the step out; when it has been said to the end, go on to the next one by itself
+    talk(steps[i].map(([, title, text]) => `${t(title)}. ${t(text)}`).join(' '), {
+      keepHold: true,
+      after: () => setTimeout(() => { if (active === me && at === i) { if (i < steps.length - 1) show(i + 1); else close(true, true); } }, 700),
+    });
   }
 
-  function close(finished) {
+  function close(finished, toEnd = false) {
     if (!active) return;
-    active = null; hush();
+    active = null;
+    if (toEnd) askNext(); else hush();   // the whole page was explained: ask what to do now
     if (finished) markSeen(page);
     resize.disconnect();
     window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true);
@@ -193,7 +199,7 @@ export function startTour(page = tourPage()) {
   blocked.forEach((el) => { el.inert = true; });
   document.body.classList.add('touring');   // spare room at the end of the page for callouts
   document.body.append(root);
-  active = { close };
+  const me = active = { close };
   window.addEventListener('resize', place); window.addEventListener('scroll', place, true);
   document.addEventListener('keydown', onKey, true);
   show(0); resize.observe(document.getElementById('main'));

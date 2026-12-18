@@ -2,7 +2,6 @@ import { h, icon, field, chip, richText, enumLabel, formatINR, formatDate, extLi
 import { t, getLang } from '../i18n.js';
 import { state } from '../state.js';
 import { api } from '../api.js';
-import { fillBar } from '../voice-fill.js';
 import { pageHead, sideIcon, iconTitle } from '../deco.js';
 
 /** Amount and interest stay visible; everything else opens with "View Details". */
@@ -80,8 +79,7 @@ export default function schemes(ctx) {
   const p = state.profile || {};
   const profileHint = h('small', { text: t('sch.matchHint', { gender: p.gender ? enumLabel('gender', p.gender) : t('sch.notSet'), age: p.age ?? t('sch.notSet') }) });
   append(form, [
-    fillBar(),
-    sideIcon(field({ label: t('sch.askBiz'), name: 'query', value: ctx?.query.get('query') || '', attrs: { placeholder: t('sch.aiQueryEx'), autocomplete: 'off' } }), 'chat'),
+        sideIcon(field({ label: t('sch.askBiz'), name: 'query', value: ctx?.query.get('query') || '', attrs: { placeholder: t('sch.aiQueryEx'), autocomplete: 'off' } }), 'chat'),
     sideIcon(field({ label: t('sch.type'), name: 'category', options: [{ value: '', label: t('sch.typeAll') }, { value: 'BANK', label: t('sch.typeBank') }, { value: 'GOVT', label: t('sch.typeGovt') }] }), 'layers'),
     sideIcon(field({ label: t('sch.who'), name: 'demographic', options: [{ value: '', label: t('sch.whoAll') }, { value: 'WOMEN', label: t('sch.whoWomen') }, { value: 'SENIOR', label: t('sch.whoSenior') }] }), 'users'),
     sideIcon(field({ label: t('sch.needed'), name: 'amount', type: 'number', value: ctx?.query.get('amount') || '', attrs: { min: 0, step: 10000, inputmode: 'numeric', placeholder: t('sch.neededEx') } }), 'wallet'),

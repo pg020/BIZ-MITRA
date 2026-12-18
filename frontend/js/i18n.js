@@ -142,7 +142,7 @@ const EN = {
   "mentor.placeholder": "Ask your question here…", "mentor.inputLabel": "Your message", "mentor.send": "Send", "mentor.voice": "Speak your message", "mentor.voiceReady": "Heard you. Check the words, then press Send.",
   "mentor.reload": "Reload chat", "mentor.you": "You", "mentor.mentor": "Mentor", "mentor.viaVoice": "voice", "mentor.sending": "Sending…", "mentor.empty": "Type or speak a message first.",
   "mentor.emptyTitle": "Ask your first question", "mentor.emptyText": "Tell the mentor about your idea, or tap a quick question below.",
-  "mentor.srcAi": "Gemini AI mentor", "mentor.srcLocal": "Simplified answer (AI is not used for this reply)",
+  "mentor.srcAi": "Biz AI mentor", "mentor.srcLocal": "Simplified answer (AI is not used for this reply)",
   "mentor.fallbackNote": "AI is resting (free quota) — simplified answers for now. Retry in a minute.",
 
   /* plan */
@@ -283,7 +283,7 @@ const HI = {
   "mentor.placeholder": "अपना सवाल यहाँ लिखें…", "mentor.inputLabel": "आपका संदेश", "mentor.send": "भेजें", "mentor.voice": "बोलकर संदेश दें", "mentor.voiceReady": "सुन लिया। शब्द जाँचें, फिर भेजें दबाएँ।",
   "mentor.reload": "चैट फिर लोड करें", "mentor.you": "आप", "mentor.mentor": "मेंटर", "mentor.viaVoice": "आवाज़", "mentor.sending": "भेजा जा रहा है…", "mentor.empty": "पहले कुछ लिखें या बोलें।",
   "mentor.emptyTitle": "अपना पहला सवाल पूछिए", "mentor.emptyText": "मेंटर को अपने आइडिया के बारे में बताइए, या नीचे का कोई जल्दी वाला सवाल दबाइए।",
-  "mentor.srcAi": "Gemini AI मेंटर", "mentor.srcLocal": "सरल जवाब (इस जवाब में AI इस्तेमाल नहीं हुआ)",
+  "mentor.srcAi": "Biz AI मेंटर", "mentor.srcLocal": "सरल जवाब (इस जवाब में AI इस्तेमाल नहीं हुआ)",
   "mentor.fallbackNote": "AI अभी आराम कर रहा है (मुफ़्त सीमा) — फ़िलहाल सरल जवाब मिलेंगे। एक मिनट बाद फिर कोशिश करें।",
 
   "plan.title": "बिज़नेस प्लान", "plan.version": "संस्करण {n}", "plan.updated": "{date} को बदला गया", "plan.generate": "प्लान बनाएँ", "plan.generating": "आपका प्लान बन रहा है… थोड़ा समय लग सकता है।", "plan.generated": "प्लान तैयार है।",
@@ -308,7 +308,7 @@ const HI = {
   "slides.allDone": "सारे काम पूरे हुए। बहुत बढ़िया!", "slides.noTasks": "“काम” टैब में अपना पहला काम जोड़ें।", "slides.empty": "पहले प्लान बनाएँ या कोई काम जोड़ें, फिर यहाँ लौटें।",
 
   "sup.title": "गोदाम और सप्लायर के भाव", "sup.sub": "दुकानें, थोक विक्रेता और गोदाम खोजें, और लोगों के बताए भाव देखें।", "sup.honestTitle": "पहले यह पढ़ें",
-  "sup.honest": "यहाँ दिखने वाले भाव Gemini AI थोक बाज़ार अनुमान या लोगों द्वारा बताए गए भाव हैं, लाइव दुकान दरें नहीं। हर भाव के साथ स्रोत और जाँच की तारीख़ दिखती है। ख़रीदने से पहले सप्लायर से पक्का करें।",
+  "sup.honest": "यहाँ दिखने वाले भाव Biz AI थोक बाज़ार अनुमान या लोगों द्वारा बताए गए भाव हैं, लाइव दुकान दरें नहीं। हर भाव के साथ स्रोत और जाँच की तारीख़ दिखती है। ख़रीदने से पहले सप्लायर से पक्का करें।",
   "sup.searchLabel": "सप्लायर खोजें", "sup.fMaterial": "सामान", "sup.fMaterialEx": "जैसे चावल", "sup.fLocation": "जगह", "sup.fLocationEx": "जैसे दिल्ली", "sup.fQ": "कोई भी शब्द", "sup.fQEx": "जैसे थोक",
   "sup.emptyTitle": "कोई सप्लायर नहीं मिला", "sup.emptyText": "कम शब्द आज़माएँ, या खोज साफ़ करें।", "sup.call": "फ़ोन करें", "sup.maps": "नक़्शे में खोलें", "sup.prices": "भाव", "sup.noPrices": "अभी कोई भाव नहीं बताया गया।",
   "sup.priceCaption": "बताए गए भाव", "sup.material": "सामान", "sup.unit": "इकाई", "sup.price": "भाव", "sup.source": "स्रोत", "sup.checked": "आख़िरी जाँच", "sup.note": "टिप्पणी",

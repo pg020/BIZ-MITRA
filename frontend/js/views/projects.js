@@ -3,7 +3,6 @@ import { t, getLang } from '../i18n.js';
 import { state, navigate } from '../state.js';
 import { api } from '../api.js';
 import { getSavedIdea, clearSavedIdea } from './welcome.js';
-import { fillBar } from '../voice-fill.js';
 import { shopArt, shopPhoto, folderArt } from '../art.js';
 import { pageHead } from '../deco.js';
 
@@ -23,8 +22,7 @@ export function openProjectForm({ project, defaults = {}, onSaved }) {
   const status = statusLine();
   const submit = h('button', { type: 'submit', class: 'btn btn-primary', text: editing ? t('common.saveChanges') : t('projects.create') });
   append(form, [
-    fillBar(),
-    field({ label: t('projects.name'), name: 'name', value: p.name || '', required: true, attrs: { maxlength: 120, autocomplete: 'off' } }),
+        field({ label: t('projects.name'), name: 'name', value: p.name || '', required: true, attrs: { maxlength: 120, autocomplete: 'off' } }),
     field({ label: t('projects.category'), name: 'category', value: p.category || 'OTHER', options: types.map((c) => ({ value: c, label: enumLabel('category', c) })) }),
     field({ label: t('projects.description'), name: 'description', type: 'textarea', rows: 4, value: p.description ?? defaults.description ?? '', hint: t('projects.descriptionHint') }),
     field({ label: t('projects.location'), name: 'location', value: p.location || '', attrs: { autocomplete: 'off' } }),

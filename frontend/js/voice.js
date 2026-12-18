@@ -4,6 +4,8 @@
 //  • A small caption next to the mic shows what it heard and what it answered, for noisy places and for people who cannot hear.
 //  • Listening uses the device's own speech-to-text when it supports the language (fast), else a short recording sent to Gemini.
 //  • Nothing that was silent is ever sent. After two silent turns in a row the mic turns itself off.
+//  • Answer boxes: while a box has focus, what the person says is written straight into that box (no AI needed),
+//    then the next empty box is opened and explained. guide.js explains each box and puts a small mic in it.
 import { h, icon, createRecognizer, recognitionSupported, micErrorText, speak, stopSpeaking, toast, errorText, micOn, whenVoicesReady } from './ui.js';
 import { t, getLang, setLang, langMeta, isUiFallback, LANGS } from './i18n.js';
 import { state, navigate } from './state.js';
@@ -26,6 +28,9 @@ let phase = 'off';         // off | listening | thinking | speaking | waiting (b
 let fab = null, cap = null, capTimer = 0;
 let rec = null, mediaRec = null, audioCtx = null, silenceTimer = null;
 let silentTurns = 0, previous = '', turn = 0;
+let held = false;          // the guide is talking: listening waits until it is done (the mic stays on)
+let target = null;         // the answer box being filled by voice
+let oneShot = false;       // opened from a box's own mic: one answer, then the mic goes off again
 const noDeviceStt = new Set();   // languages this browser cannot listen in: recorded and sent to Gemini instead
 
 const signed = () => !!state.session;
@@ -58,7 +63,7 @@ function answer(text, lang = getLang(), { error = false, then } = {}) {
 function resume() {
   if (!on) { phase = 'off'; paint(); return; }
   phase = 'waiting'; paint();
-  setTimeout(() => { if (on && phase === 'waiting') listen(); }, 250);
+  setTimeout(() => { if (on && !held && phase === 'waiting') listen(); }, 250);
 }
 
 /* ---------- form filling ---------- */
@@ -270,6 +275,7 @@ async function handle(text) {
   silentTurns = 0;
   const myTurn = turn;
   caption(t('voice.heardIs', { text: spoken }));
+  if (liveTarget()) { fillTarget(spoken); return; }
 
   const words = spoken.split(/\s+/).filter(Boolean);
   const lc = words.length <= 3 ? matchLanguage(spoken) : null;
@@ -299,6 +305,13 @@ async function handleAudio(blob) {
   silentTurns = 0;
   const ai = await interpretWithGemini({ audioBase64: b64, audioMimeType: blob.type || 'audio/webm', language: getLang(), signedIn: signed(), previous });
   if (myTurn !== turn) return;
+  if (liveTarget()) {
+    // only the words are needed for an answer box
+    if (ai?.transcript) { caption(t('voice.heardIs', { text: ai.transcript })); fillTarget(ai.transcript); }
+    else if (ai?.error) answer(errorText(ai.error), getLang(), { error: true });
+    else heardNothing();
+    return;
+  }
   if (executeAiResult(ai)) return;
   if (ai?.error) answer(errorText(ai.error), getLang(), { error: true });
   else answer(ai?.reply || t('voice.nomatch'), ai?.reply ? ai.spokenLanguage || getLang() : getLang());
@@ -309,7 +322,8 @@ function stopCapture() {
   clearTimeout(silenceTimer);
   try { audioCtx?.close(); } catch { /* ignore */ }
   audioCtx = null;
-  try { rec?.abort(); } catch { /* ignore */ }
+  // a stopped listener must not report anything any more (it would count as a turn of its own)
+  if (rec) { rec.onresult = null; rec.onerror = null; rec.onend = null; rec.onstart = null; try { rec.abort(); } catch { /* ignore */ } micOn(false); }
   rec = null;
   try { if (mediaRec && mediaRec.state !== 'inactive') { mediaRec.onstop = null; mediaRec.stop(); } } catch { /* ignore */ }
   try { mediaRec?.stream?.getTracks().forEach((tr) => tr.stop()); } catch { /* ignore */ }
@@ -317,6 +331,7 @@ function stopCapture() {
 }
 function heardNothing() {
   if (!on) return;
+  if (oneShot) { turnOff(); caption(t('voice.autoOff')); return; }
   silentTurns++;
   if (silentTurns >= SILENT_TURNS_BEFORE_OFF) { turnOff(); caption(t('voice.autoOff')); return; }
   resume();
@@ -329,10 +344,10 @@ function micFailed(code) {
 }
 
 function listen() {
-  if (!on) return;
+  if (!on || held) return;
   stopCapture();
   const lang = getLang();
-  phase = 'listening'; paint(); caption(t('voice.on'));
+  phase = 'listening'; paint(); caption(liveTarget() ? t('fg.listening', { label: labelOf(target) }) : t('voice.on'));
   if (recognitionSupported() && !noDeviceStt.has(lang)) listenOnDevice(lang);
   else if (navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined') record();
   else micFailed('unknown');
@@ -430,13 +445,13 @@ async function record() {
 /* ---------- on / off ---------- */
 function turnOn() {
   if (on) return;
-  on = true; turn++; silentTurns = 0; previous = '';
+  on = true; turn++; silentTurns = 0; previous = ''; held = false;
   stopSpeaking();
   whenVoicesReady();   // load the device voices now, so the first answer is not delayed
   listen();
 }
 function turnOff() {
-  on = false; turn++;
+  on = false; turn++; oneShot = false;
   stopCapture(); stopSpeaking(); micOn(false);
   phase = 'off'; paint();
   caption('');
@@ -453,10 +468,114 @@ function paint() {
   fab.setAttribute('aria-label', label);
   fab.setAttribute('data-label', on ? '' : t('voice.fab'));
   fab.replaceChildren(icon(on ? 'mic' : 'micOff', { size: 30 }));
+  window.dispatchEvent(new CustomEvent('bm:voice', { detail: { on, phase, target } }));
 }
 
-/** Turns the mic on (used by "Speak to fill" buttons and the menu). */
+/** Turns the mic on (used by the menu). */
 export function openVoice() { turnOn(); }
+
+/* ---------- answer boxes (used by guide.js) ---------- */
+const liveTarget = () => (target && target.isConnected && visible(target) && canFill(target) ? target : null);
+export const micIsOn = () => on;
+export const boxLabel = (el) => labelOf(el);
+export const isListeningFor = (el) => on && !!el && target === el;
+/** The mic was opened from this box's own mic (one answer only). */
+export const isOneShotFor = (el) => on && oneShot && !!el && target === el;
+/** The box that voice answers go into (null: what is said is a command again). */
+export function setVoiceTarget(el) { if (target === el) return; target = el || null; paint(); }
+/** The guide is about to talk: stop listening for now. Nothing changes for the person; the mic stays on. */
+export function holdMic() {
+  held = true;
+  // listening (or an answer being read out) stops; an answer still being worked out is not thrown away
+  if (on && phase !== 'thinking') { turn++; stopCapture(); phase = 'waiting'; paint(); }
+}
+/** The guide is done talking: listen again if the mic is on. */
+export function releaseMic() {
+  if (!held) return;
+  held = false;
+  if (on && phase !== 'thinking') resume();   // while thinking, the answer resumes listening by itself
+}
+/** A box's own mic. Mic on: listen for this box now. Mic off: listen for one answer, then switch off again. */
+export function listenFor(el) {
+  target = el; held = false;
+  if (on) { turn++; stopCapture(); stopSpeaking(); listen(); return; }
+  oneShot = true; turnOn();
+}
+export function stopMic() { if (on) turnOff(); }
+
+// digits in every Indian script → 0-9
+const ZEROS = [0x30, 0x660, 0x6F0, 0x966, 0x9E6, 0xA66, 0xAE6, 0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66];
+const asciiDigits = (s) => s.replace(/\p{Nd}/gu, (ch) => { const c = ch.codePointAt(0), z = ZEROS.find((x) => c >= x && c <= x + 9); return z === undefined ? ch : String(c - z); });
+const MULTIPLIERS = [
+  [/^(crore|cr|करोड़|करोड|कोटी|কোটি|కోటి|கோடி|કરોડ|ಕೋಟಿ|കോടി|ਕਰੋੜ|କୋଟି|کروڑ)/u, 1e7],
+  [/^(lakh|lakhs|lac|लाख|লাখ|লক্ষ|లక్ష|லட்ச|લાખ|ಲಕ್ಷ|ലക്ഷ|ਲੱਖ|ଲକ୍ଷ|لاکھ)/u, 1e5],
+  [/^(thousand|hazaar|hazar|k|हज़ार|हजार|হাজার|হাজাৰ|వేల|వెయ్యి|ஆயிர|હજાર|ಸಾವಿರ|ആയിര|ਹਜ਼ਾਰ|ਹਜਾਰ|ହଜାର|ہزار)/u, 1e3],
+  [/^(hundred|sau|सौ|শো|শত|వంద|நூறு|સો|ನೂರು|നൂറ|ਸੌ|ଶହ|سو)/u, 100],
+];
+/** "2 lakh 50 thousand" → 250000, "१५००" → 1500, "₹ 1,200" → 1200. Null when no number was said. */
+export function parseAmount(text) {
+  const s = asciiDigits(String(text).toLowerCase()).replace(/(\d),(?=\d)/g, '$1').replace(/(\d)\s+(?=\d{3}\b)/g, '$1');
+  const pairs = [...s.matchAll(/(\d+(?:\.\d+)?)\s*([^\d\s.,]*)/gu)].map((m) => [Number(m[1]), (MULTIPLIERS.find(([re]) => re.test(m[2])) || [0, 1])[1]]);
+  if (!pairs.length) return null;
+  let total = pairs[0][0] * pairs[0][1], last = pairs[0][1];
+  for (const [n, m] of pairs.slice(1)) { if (last > 1 && m < last) { total += n * m; last = m; } else break; }
+  return Math.round(total * 100) / 100;
+}
+/** The choice in a list that was said: by its words, or by its number ("2" = the second choice). */
+function matchOption(sel, text) {
+  const norm = (x) => asciiDigits(String(x).toLowerCase()).replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+  const opts = [...sel.options].filter((o) => !o.disabled && o.textContent.trim()), said = norm(text);
+  if (!said) return null;
+  const exact = opts.find((o) => norm(o.textContent) === said || norm(o.value) === said);
+  if (exact) return exact;
+  if (/^\d{1,2}$/.test(said)) return opts.filter((o) => o.value !== '')[Number(said) - 1] || null;
+  const inside = opts.filter((o) => { const n = norm(o.textContent); return n && (said.includes(n) || n.includes(said)); });
+  if (inside.length === 1) return inside[0];
+  const words = new Set(said.split(' ').filter((w) => w.length > 1));
+  const scored = opts.map((o) => [o, norm(o.textContent).split(' ').filter((w) => words.has(w)).length]).sort((a, b) => b[1] - a[1]);
+  return scored[0]?.[1] > 0 && scored[0][1] > (scored[1]?.[1] || 0) ? scored[0][0] : null;
+}
+/** The next box of the same form that is still empty (lists count until they are chosen). */
+export function nextAnswerBox(el, isBox, touched) {
+  const scope = el.form || el.closest('dialog, form, .panel') || document.getElementById('main');
+  const boxes = [...scope.querySelectorAll('input, select, textarea')].filter((b) => isBox(b) && visible(b));
+  return boxes.slice(boxes.indexOf(el) + 1).find((b) => (b.tagName === 'SELECT' ? !touched.has(b) : !b.value.trim())) || null;
+}
+let boxHelpers = { isBox: () => false, touched: new WeakSet() };
+export function useBoxHelpers(h2) { boxHelpers = h2; }
+
+/** Writes what was said into the answer box, says so, then opens the next empty box (never presses Submit). */
+function fillTarget(text) {
+  const el = target, said = String(text).trim();
+  let shown = '';
+  if (el.tagName === 'SELECT') {
+    const opt = matchOption(el, said);
+    if (!opt) { answer(t('fg.noOption'), getLang(), { error: true }); return; }
+    el.value = opt.value; shown = opt.textContent.trim();
+  } else if (el.type === 'number' || el.inputMode === 'decimal' || el.inputMode === 'numeric') {
+    const n = parseAmount(said);
+    if (n === null) { answer(t('fg.noNumber'), getLang(), { error: true }); return; }
+    el.value = String(n); shown = el.value;
+  } else if (el.type === 'email') {
+    el.value = said.toLowerCase().replace(/\s+(at|एट)\s+/g, '@').replace(/\s+(dot|डॉट)\s+/g, '.').replace(/\s+/g, ''); shown = el.value;
+  } else {
+    let v = el.tagName === 'TEXTAREA' && el.value.trim() ? `${el.value.trim()} ${said}` : said;
+    if (el.maxLength > 0) v = v.slice(0, el.maxLength);
+    el.value = v; shown = said;
+  }
+  fire(el, 'input', 'change');
+  el.classList.add('voice-filled'); setTimeout(() => el.classList.remove('voice-filled'), 2200);
+  const got = t('fg.got', { value: shown.length > 80 ? `${shown.slice(0, 80)}…` : shown });
+  if (oneShot) { answer(got, getLang(), { then: () => turnOff() }); return; }
+  const next = nextAnswerBox(el, boxHelpers.isBox, boxHelpers.touched);
+  if (next) { answer(got, getLang(), { then: () => { next.scrollIntoView({ block: 'center', behavior: 'smooth' }); next.focus({ preventScroll: true }); } }); return; }
+  // last box: a search runs by itself; any other form is only pointed at, and the person presses the button
+  const form = el.form || el.closest('form'), btn = form?.querySelector('[type="submit"]');
+  target = null;
+  if (form?.matches('.filters, .map-search')) { answer(got, getLang(), { then: () => form.requestSubmit() }); return; }
+  const name = btn ? (btn.getAttribute('aria-label') || btn.textContent).replace(/\s+/g, ' ').trim() : '';
+  answer(`${got} ${name ? t('fg.allDone', { button: name }) : ''}`.trim(), getLang(), { then: () => { if (btn && !btn.disabled) pointAt(btn); } });
+}
 
 /** Floating mic. Re-created on language change so labels stay right; a conversation in progress goes on. */
 export function mountVoice() {

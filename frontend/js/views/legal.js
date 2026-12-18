@@ -2,7 +2,6 @@ import { h, icon, field, chip, richText, enumLabel, extLink, skeleton, emptyStat
 import { t, getLang } from '../i18n.js';
 import { state } from '../state.js';
 import { api } from '../api.js';
-import { fillBar } from '../voice-fill.js';
 import { growthArt } from '../art.js';
 import { pageHead, inIcon, iconTitle } from '../deco.js';
 
@@ -37,8 +36,7 @@ export default function legal() {
   const form = h('form', { class: 'filters filters-legal', novalidate: true });
   const submit = h('button', { type: 'submit', class: 'btn btn-primary' }, icon('search', { size: 20 }), t('legal.show'));
   append(form, [
-    fillBar(),
-    inIcon(field({ label: t('legal.structure'), name: 'structure', required: true, value: last?.q.structure || '', options: [{ value: '', label: t('legal.choose') }, ...(meta.businessStructures || []).map((s) => ({ value: s, label: enumLabel('structure', s) }))] }), 'briefcase'),
+        inIcon(field({ label: t('legal.structure'), name: 'structure', required: true, value: last?.q.structure || '', options: [{ value: '', label: t('legal.choose') }, ...(meta.businessStructures || []).map((s) => ({ value: s, label: enumLabel('structure', s) }))] }), 'briefcase'),
     inIcon(field({ label: t('legal.category'), name: 'category', value: last?.q.category || '', options: [{ value: '', label: t('legal.anyCategory') }, ...(meta.businessCategories || []).map((c) => ({ value: c, label: enumLabel('category', c) }))] }), 'store'),
     inIcon(field({ label: t('legal.state'), name: 'state', value: last?.q.state || '', datalist: STATES, attrs: { autocomplete: 'off', 'aria-describedby': 'state-note' } }), 'pin'),
     h('div', { class: 'actions' }, submit),

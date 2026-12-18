@@ -9,8 +9,6 @@ import { growthView } from '../growthview.js';
 import { openProjectForm } from './projects.js';
 import { getSavedIdea } from './welcome.js';
 import { createMapPanel } from '../map.js';
-import { dictateButton } from '../voice.js';
-import { fillBar } from '../voice-fill.js';
 import { waveArt, brandMark } from '../art.js';
 import { dressMap } from '../mapcard.js';
 
@@ -79,9 +77,8 @@ export default function dashboard(ctx) {
   const form = h('form', { class: 'panel grow-form form', novalidate: true },
     h('div', { class: 'gf-intro' },
       h('p', { class: 'grow-k grad-text' }, icon('bars', { size: 22 }), t('grow.k')), h('h2', { text: t('grow.title') }), h('p', { class: 'hint', text: t('grow.sub') }),
-      h('div', { class: 'field gf-pick' }, h('label', { for: 'g-proj', text: t('grow.project') + ' *' }), h('div', { class: 'gf-pick-row' }, select, addBtn)),
-      fillBar()),
-    h('div', { class: 'gf-desc field' }, h('label', { for: 'g-desc', text: t('grow.desc') + ' *' }), desc, h('div', { class: 'gf-desc-foot' }, count, dictateButton(desc))),
+      h('div', { class: 'field gf-pick' }, h('label', { for: 'g-proj', text: t('grow.project') + ' *' }), h('div', { class: 'gf-pick-row' }, select, addBtn))),
+    h('div', { class: 'gf-desc field' }, h('label', { for: 'g-desc', text: t('grow.desc') + ' *' }), desc, h('div', { class: 'gf-desc-foot' }, count)),
     h('div', { class: 'gf-act' }, h('p', { class: 'gf-span' }, icon('calendar', { size: 16 }), t('grow.forecast')), h('div', { class: 'gf-nums' }, rev, exp, cust, team), details, math, err, retry, runBtn));
   const val = (name) => { const v = form.elements[name]?.value; return v === '' || v === undefined ? null : Number(v); };
   const setVal = (name, v) => { if (form.elements[name]) form.elements[name].value = v ?? ''; };

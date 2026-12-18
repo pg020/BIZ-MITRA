@@ -4,7 +4,6 @@ import { t, LANGS, setLang, getLang } from '../i18n.js';
 import { state } from '../state.js';
 import { api } from '../api.js';
 import { enumLabel } from '../ui.js';
-import { fillBar } from '../voice-fill.js';
 import { openLanguagePicker } from '../langpicker.js';
 import { inIcon, iconTitle } from '../deco.js';
 
@@ -48,8 +47,7 @@ export function buildProfileForm({ submitText, onSaved, emailReadOnly = false, e
     onPick: (code) => { langSel.value = code; langSel.dispatchEvent(new Event('change', { bubbles: true })); },
   }) }, icon('globe', { size: 18 }), t('lang.pick'));
 
-  append(form, [extraTop, fillBar(),
-    h('section', { class: 'panel pf-group pf-wide' }, iconTitle('h2', 'doc', t('profile.details')), h('div', { class: 'pf-grid' }, inIcon(name, 'user'), inIcon(age, 'calendar'), inIcon(gender, 'users'), inIcon(lang, 'globe'))),
+  append(form, [extraTop,     h('section', { class: 'panel pf-group pf-wide' }, iconTitle('h2', 'doc', t('profile.details')), h('div', { class: 'pf-grid' }, inIcon(name, 'user'), inIcon(age, 'calendar'), inIcon(gender, 'users'), inIcon(lang, 'globe'))),
     h('section', { class: 'panel pf-group' }, modeSet),
     h('section', { class: 'panel pf-group pf-lang' }, iconTitle('h2', 'translate', t('prof.langPref')), auto, pickBtn),
     extraSections]);

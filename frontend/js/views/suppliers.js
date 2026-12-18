@@ -2,8 +2,6 @@ import { h, icon, field, chip, richText, enumLabel, formatINR, formatDate, safeU
 import { t, getLang } from '../i18n.js';
 import { state } from '../state.js';
 import { api } from '../api.js';
-import { dictateButton } from '../voice.js';
-import { fillBar } from '../voice-fill.js';
 import { storeArt } from '../art.js';
 import { pageHead, sideIcon } from '../deco.js';
 
@@ -87,7 +85,6 @@ function supplierCard(s) {
     field({ label: t('sup.priceInr'), name: 'price', type: 'number', required: true, attrs: { min: 0, step: '0.01', inputmode: 'decimal' } }),
     field({ label: t('sup.noteField'), name: 'note', type: 'textarea', rows: 2, hint: t('sup.communityHint') }),
     h('div', { class: 'actions' }, submit, status.el)]);
-  form.elements.note.after(dictateButton(form.elements.note) || '');
   form.addEventListener('submit', async (e) => {
     e.preventDefault(); applyFieldErrors(form, null);
     const f = form.elements; const errs = {};
@@ -133,7 +130,7 @@ export default function suppliers(ctx) {
   const form = h('form', { class: 'filters filters-prices', role: 'search', 'aria-label': t('sup.searchLabel') });
   const f = (label, name, ph) => field({ label, name, value: ctx?.query.get(name) || '', attrs: { placeholder: ph, autocomplete: 'off' } });
   const clearBtn = h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { ['material', 'location', 'q'].forEach((k) => { form.elements[k].value = ''; }); showStart(); } }, icon('refresh', { size: 20 }), t('common.clear'));
-  append(form, [fillBar(), sideIcon(f(t('sup.fMaterial'), 'material', t('sup.fMaterialEx')), 'box'), sideIcon(f(t('sup.fLocation'), 'location', t('sup.fLocationEx')), 'pin'), sideIcon(f(t('sup.fQ'), 'q', t('sup.fQEx')), 'tag'),
+  append(form, [sideIcon(f(t('sup.fMaterial'), 'material', t('sup.fMaterialEx')), 'box'), sideIcon(f(t('sup.fLocation'), 'location', t('sup.fLocationEx')), 'pin'), sideIcon(f(t('sup.fQ'), 'q', t('sup.fQEx')), 'tag'),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn btn-primary' }, icon('search', { size: 20 }), t('common.search')), clearBtn)]);
   let seq = 0;
   function showStart() { seq++; mount(listHost, null); mount(aiHost, emptyState({ art: storeArt(), title: t('sup.startTitle'), text: t('sup.startText') })); }
@@ -155,7 +152,7 @@ export default function suppliers(ctx) {
       mount(aiHost, h('section', { class: 'ai-panel' },
         h('div', { class: 'ai-panel-head' },
           h('h2', { text: t('sup.aiTitle') }),
-          h('span', { class: `badge ${r.source === 'GEMINI' ? 'badge-ai' : 'badge-assume'}`, text: r.source === 'GEMINI' ? 'Gemini AI' : t('src.local') })),
+          h('span', { class: `badge ${r.source === 'GEMINI' ? 'badge-ai' : 'badge-assume'}`, text: r.source === 'GEMINI' ? 'Biz AI' : t('src.local') })),
         r.summary && h('p', { class: 'explain-text' }, richText(r.summary)),
         markets.length ? h('div', { class: 'card-grid card-grid-wide' }, markets.map(aiMarketCard)) : emptyState({ art: storeArt(), title: t('sup.emptyTitle'), text: t('sup.aiEmpty') }),
         r.disclaimer && h('p', { class: 'disclaimer', text: r.disclaimer })));

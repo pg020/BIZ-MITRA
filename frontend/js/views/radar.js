@@ -4,7 +4,6 @@ import { t, getLang } from '../i18n.js';
 import { state } from '../state.js';
 import { api } from '../api.js';
 import { pageHead, inIcon, iconTitle } from '../deco.js';
-import { fillBar } from '../voice-fill.js';
 import { TYPES, typeLabel, detectType, geocode } from '../map.js';
 
 export default function radar() {
@@ -18,8 +17,7 @@ export default function radar() {
   const go = h('button', { type: 'submit', class: 'btn btn-primary', disabled: !on }, icon('radar', { size: 20 }), t('rad.scan'));
   const me = h('button', { type: 'button', class: 'btn btn-quiet', disabled: !on }, icon('target', { size: 20 }), t('map.useMe'));
   const err = h('p', { class: 'field-error', role: 'alert' });
-  form.append(fillBar(),
-    inIcon(field({ label: t('map.type'), name: 'kind', value: guess ? typeLabel(guess) : '', datalist: TYPES.map(typeLabel), attrs: { maxlength: 80, autocomplete: 'off' } }), 'store'),
+  form.append(    inIcon(field({ label: t('map.type'), name: 'kind', value: guess ? typeLabel(guess) : '', datalist: TYPES.map(typeLabel), attrs: { maxlength: 80, autocomplete: 'off' } }), 'store'),
     inIcon(field({ label: t('map.where'), name: 'location', value: p?.location || '', attrs: { maxlength: 120, autocomplete: 'off' } }), 'pin'),
     inIcon(field({ label: t('rad.far'), name: 'radius', value: '2000', options: [500, 1000, 2000, 5000].map((m) => ({ value: m, label: m < 1000 ? `${m} m` : `${m / 1000} km` })) }), 'target'),
     h('div', { class: 'actions actions-wrap' }, go, me), err);

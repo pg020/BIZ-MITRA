@@ -4,6 +4,7 @@ import { t, getLang, setLang, applyDocLang, langMeta } from './i18n.js';
 import './i18n-extra.js';
 import './i18n-v9.js';
 import './i18n-v10.js';
+import './i18n-v11.js';
 import { getTheme, toggleTheme } from './theme.js';
 import { sunArt, moonArt, brandMark } from './art.js';
 import { openMenu } from './drawer.js';
@@ -12,7 +13,7 @@ import { showAuthOverlay } from './overlay.js';
 import { openLanguagePicker } from './langpicker.js';
 import { openSearch } from './search.js';
 import { autoTour, startTour, stopTour, tourPage } from './tour.js';
-import { initGuide, guidePage } from './guide.js';
+import { initGuide, guidePage, closeGuide } from './guide.js';
 import { state, navigate, isDirty } from './state.js';
 import * as auth from './auth.js';
 import { api, configureApi } from './api.js';
@@ -199,22 +200,26 @@ function route({ keepScroll = false } = {}) {
   const params = name === 'project' ? { id: decodeURIComponent(segs[1]) } : {};
   const scrollY = window.scrollY;
   stopTour();
+  closeGuide();
   current?.cleanup?.();
   let view;
   try { view = VIEWS[name]({ params, query }); }
   catch (e) { console.error(e); view = { el: h('div', { class: 'page' }, h('h1', { id: 'page-title', tabindex: '-1', text: t('err.generic') })), title: t('err.generic') }; }
   current = view;
   renderChrome();
+  const afterSwap = () => { if (!keepScroll) { if (!autoTour()) guidePage(name); } };
   const swap = () => {
     mount(main, view.el);
     document.title = `${view.title || ''}${view.title ? ' · ' : ''}BIZ MITRA`;
-    if (keepScroll) { window.scrollTo(0, scrollY); return; }
-    window.scrollTo(0, 0);
+    if (keepScroll) { window.scrollTo({ top: scrollY, behavior: 'instant' }); return; }
+    window.scrollTo({ top: 0, behavior: 'instant' });
     (main.querySelector('h1') || main).focus({ preventScroll: true });   // screen readers hear the new page
   };
-  if (document.startViewTransition && !prefersReducedMotion() && !keepScroll) { const vt = document.startViewTransition(swap); [vt.ready, vt.finished, vt.updateCallbackDone].forEach((p) => p?.catch?.(() => {})); }
-  else swap();
-  if (!keepScroll) { if (!autoTour()) guidePage(name); }
+  if (document.startViewTransition && !prefersReducedMotion() && !keepScroll) {
+    const vt = document.startViewTransition(swap);
+    vt.updateCallbackDone?.then(afterSwap).catch(() => {});
+    [vt.ready, vt.finished].forEach((p) => p?.catch?.(() => {}));
+  } else { swap(); afterSwap(); }
 }
 window.addEventListener('bm:tab', () => autoTour());   // project tabs change without a route change
 window.addEventListener('keydown', (e) => {

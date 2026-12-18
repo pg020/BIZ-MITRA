@@ -2,7 +2,6 @@ import { h, icon, richText, skeleton, emptyState, errorState, errorText, notice,
 import { t, langMeta } from '../../i18n.js';
 import { api } from '../../api.js';
 import { mount, clear } from '../../ui.js';
-import { fillBar } from '../../voice-fill.js';
 
 /* version 8 added this note to messages from its AI page: it is cut off wherever an old chat is shown */
 const unnote = (s) => String(s ?? '').split('\n\n(Note for the mentor:')[0];
@@ -95,7 +94,7 @@ export function createMentorPanel(store) {
 
   mount(el, h('div', { class: 'row-between' }, h('h2', { text: t('tab.mentor') }), reload), banner, log, typing,
     h('div', { class: 'quick' }, h('span', { class: 'sr-only', text: t('mentor.quickLabel') }), quick),
-    fillBar(), h('div', { class: 'composer' }, input, h('div', { class: 'composer-btns' }, micBtn, sendBtn)), status.el);
+    h('div', { class: 'composer' }, input, h('div', { class: 'composer-btns' }, micBtn, sendBtn)), status.el);
 
   return {
     el,
