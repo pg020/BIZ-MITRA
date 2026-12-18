@@ -1242,7 +1242,7 @@ input.mp-input:not([type="checkbox"]) { width: 100%; min-height: 44px; border-ra
 .mp-map { position: relative; flex: 1; min-height: 210px; display: flex; } .map-panel .mp-map .map-box { flex: 1; min-height: 210px; height: auto; border: 0; border-radius: 16px; } .art-map { width: 100%; height: 100%; display: block; position: absolute; inset: 0; } .mp-map .gmap-frame { position: absolute; inset: 0; }
 .mp-badge, .mp-open { position: absolute; bottom: .6rem; z-index: 2; display: inline-flex; align-items: center; gap: .45rem; min-height: 36px; padding: .25rem .8rem; border-radius: 999px; background: var(--surface); color: var(--ink); font-size: .84rem; font-weight: 700; line-height: 1.25; box-shadow: 0 4px 12px rgba(0,0,0,.14); }
 .mp-badge { inset-inline-start: .6rem; max-width: 56%; } .mp-badge::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: #16A34A; } .mp-badge[hidden] { display: none; } .mp-open { inset-inline-end: .6rem; text-decoration: none; min-height: 44px; bottom: .4rem; } .mp-open .icon { color: var(--secondary); }
-.map-panel:not(.is-open) > :is(#map-h, .hint, .map-controls), .map-panel:not(.is-open) .place-list, .map-panel:not(.is-open) .map-sum { display: none; }
+.map-panel:not(.is-open) > :is(#map-h, .hint), .map-panel:not(.is-open) .ms-note, .map-panel:not(.is-open) .place-list, .map-panel:not(.is-open) .map-sum { display: none; }
 .map-panel.is-open .mp-map { min-height: 420px; } .map-panel.is-open .mp-search { display: none; } .map-panel.is-open .hint { margin: 0; }
 /* growth panel before the first analysis */
 .grow-result { margin-top: 1.1rem; }
@@ -1510,3 +1510,62 @@ html:not([lang="en"]) .biz-hero h1 { letter-spacing: 0; line-height: 1.3; font-s
 .guide > .guide-off { grid-column: 2 / -1; padding: 0; font-size: .92rem; text-align: start; }
 @media (max-width: 899px) { .land-hero-gs .land-stats { display: none; } }
 @media (min-width: 900px) { .filters-radar { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, .8fr); } .filters-radar .actions { grid-column: 1 / -1; } }
+
+/* ===== v10: mic is a simple on/off switch, with a caption instead of a panel ===== */
+.voice-fab.is-on { background: var(--primary); color: #fff; border-color: var(--gold); }
+.voice-fab.listening { background: var(--red); color: #fff; animation: v10-listen 1.6s ease-out infinite; }
+.voice-fab.thinking::before { content: ""; position: absolute; inset: -7px; border-radius: 50%; border: 3px solid transparent; border-top-color: var(--gold); animation: spin .9s linear infinite; }
+.voice-fab.speaking { animation: v10-speak 1.1s ease-in-out infinite; }
+.voice-fab.is-on::after { display: none; }
+@keyframes v10-listen { 0% { box-shadow: 0 8px 24px rgba(6,78,59,.35), 0 0 0 0 rgba(220,60,60,.45); } 100% { box-shadow: 0 8px 24px rgba(6,78,59,.35), 0 0 0 16px rgba(220,60,60,0); } }
+@keyframes v10-speak { 50% { transform: scale(1.06); } }
+.voice-cap { position: fixed; z-index: 45; inset-inline-end: 1rem; bottom: calc(var(--nav-h) + 1rem + 76px + env(safe-area-inset-bottom)); max-width: min(78vw, 360px); margin: 0; padding: .6rem .9rem; border-radius: 16px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); font-size: .95rem; font-weight: 600; line-height: 1.4; max-height: 40vh; overflow: auto; animation: fade-up .2s var(--ease); }
+.voice-cap[hidden] { display: none; }
+.voice-cap.is-error { border-color: var(--red); }
+body.signed-out .voice-cap { bottom: calc(1rem + 76px); }
+@media (min-width: 900px) { .voice-cap, body.signed-out .voice-cap { bottom: calc(1.5rem + 76px); } }
+@media (max-width: 699px) { body.biz-typing-on .voice-fab.is-on { opacity: 1; visibility: visible; } body.biz-typing-on .voice-cap { bottom: calc(var(--nav-h) + 1rem + 76px + env(safe-area-inset-bottom)); } }
+@media (prefers-reduced-motion: reduce) { .voice-fab.listening, .voice-fab.speaking, .voice-fab.thinking::before { animation: none; } }
+@media print { .voice-cap { display: none !important; } }
+
+/* v10: market map is one search bar */
+.map-search { display: flex; flex-wrap: wrap; gap: .55rem; align-items: center; }
+.ms-field { position: relative; flex: 1 1 200px; min-width: 0; display: flex; align-items: center; }
+.ms-field > .icon { position: absolute; inset-inline-start: .9rem; color: var(--muted); pointer-events: none; }
+input.ms-input:not([type="checkbox"]) { width: 100%; min-height: 46px; border-radius: 999px; padding-inline: 2.7rem 1rem; border: 1px solid var(--line); background: var(--surface); font-size: .95rem; text-overflow: ellipsis; }
+.ms-field:has(.ms-me) input.ms-input { padding-inline-end: 3rem; }
+.ms-me { position: absolute; inset-inline-end: .3rem; width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--mint); color: var(--primary); display: grid; place-items: center; cursor: pointer; }
+.ms-me:hover { background: var(--mint-line); } .ms-me:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.btn.ms-go { flex: none; min-height: 46px; border-radius: 999px; padding-inline: 1.3rem; }
+.ms-note { margin: 0; } .ms-note:empty { display: none; }
+@media (max-width: 520px) { .btn.ms-go { flex: 1 1 100%; } }
+
+/* v10: report periods (1, 3, 6, 12 months), totals, where the money goes, cost details */
+.period-tabs { display: flex; flex-wrap: wrap; gap: .4rem; margin: .75rem 0 .25rem; }
+.period-btn { min-height: 40px; padding: 0 1rem; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-weight: 700; font-size: .9rem; cursor: pointer; }
+.period-btn:hover { border-color: var(--primary); }
+.period-btn[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
+.period-btn.is-locked { opacity: .55; }
+.period-btn:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.period-need { margin: .25rem 0 0; }
+.period-totals { margin-top: 1rem; padding: .9rem 1rem; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--bg); }
+.period-totals h4 { margin: 0 0 .6rem; font-size: 1rem; }
+.pt-grid { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.pt-cell span { display: block; font-size: .82rem; color: var(--muted); font-weight: 600; }
+.pt-cell strong { font-size: 1.1rem; }
+.pt-cell.is-up strong { color: var(--secondary); } .pt-cell.is-low strong { color: var(--red); }
+.res-split .split-list { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .65rem; }
+.split-t { display: flex; justify-content: space-between; gap: .5rem; font-size: .92rem; }
+.split-bar { display: block; height: 10px; border-radius: 999px; background: var(--mint); overflow: hidden; margin-top: .25rem; }
+.split-bar i { display: block; height: 100%; border-radius: inherit; background: var(--secondary); }
+.split-total { display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding-top: .6rem; margin: .4rem 0; }
+.gf-details { margin: .2rem 0 .9rem; border: 1px solid var(--mint-line); border-radius: 16px; padding: .2rem .9rem; background: var(--light-green); }
+.gf-details > summary { display: flex; align-items: center; gap: .45rem; min-height: 44px; cursor: pointer; font-weight: 700; color: var(--primary); }
+:root[data-theme="dark"] .gf-details > summary { color: var(--accent); }
+.gf-details[open] { padding-bottom: .6rem; }
+.gf-dgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 .9rem; }
+.gf-dgrid .field { margin-bottom: .7rem; }
+.gf-dgrid label { min-height: 2.9em; display: flex; align-items: end; }
+.gf-dnote:empty { display: none; }
+@media (max-width: 420px) { .gf-dgrid { grid-template-columns: 1fr; } .gf-dgrid label { min-height: 0; } }
+.res-split { grid-column: 1 / -1; }

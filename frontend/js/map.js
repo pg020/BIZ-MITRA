@@ -4,7 +4,6 @@
 import { h, icon, notice, mount, errorText } from './ui.js';
 import { t, uiLang } from './i18n.js';
 import { norm } from './voice-intents.js';
-import { dictateButton } from './voice.js';
 import { api } from './api.js';
 import { extractJson } from './growth.js';
 
@@ -107,39 +106,39 @@ async function aiType(text, projectId) {
 export function createMapPanel({ getIdea = () => '', getPlace = () => '', getProjectId = () => null } = {}) {
   const RADIUS = 3000;
   let chosen = null, auto = true, map = null, layer = null, me = null, busy = false, dead = false;
-  const chipHost = h('div', { class: 'type-chips', role: 'group', 'aria-label': t('map.type') });
-  const place = h('input', { id: `mp-${Math.random().toString(36).slice(2, 7)}`, type: 'text', autocomplete: 'off', placeholder: 'Pune, Maharashtra' });
-  const placeLabel = h('label', { for: place.id, text: t('map.where') });
+  // one search bar: any kind of business in words, and a place
+  const biz = h('input', { type: 'search', name: 'business', class: 'ms-input', autocomplete: 'off', enterkeyhint: 'search', placeholder: t('map.type'), 'aria-label': t('map.type') });
+  const place = h('input', { type: 'text', name: 'place', class: 'ms-input', autocomplete: 'off', enterkeyhint: 'search', placeholder: t('map.where'), 'aria-label': t('map.where') });
   const status = h('div', { 'aria-live': 'polite' });
   const mapBox = h('div', { class: 'map-box' }, h('div', { class: 'map-empty' }, icon('pin', { size: 40 }), h('p', { text: t('map.sub') })));
   const results = h('div');
-  const goBtn = h('button', { type: 'button', class: 'btn btn-primary' }, icon('pin', { size: 20 }), t('map.show'));
-  const meBtn = h('button', { type: 'button', class: 'btn btn-quiet' }, icon('target', { size: 20 }), t('map.useMe'));
-  const note = h('p', { class: 'hint', text: '' });
+  const goBtn = h('button', { type: 'submit', class: 'btn btn-primary ms-go' }, icon('search', { size: 20 }), t('common.search'));
+  const meBtn = h('button', { type: 'button', class: 'ms-me', title: t('map.useMe'), 'aria-label': t('map.useMe') }, icon('target', { size: 20 }));
+  const note = h('p', { class: 'hint ms-note', text: '' });
+  biz.addEventListener('input', () => { auto = false; note.textContent = ''; });
 
-  function paintChips() {
-    mount(chipHost, TYPES.map((ty) => h('button', { type: 'button', class: 'chip-btn', 'aria-pressed': String(chosen?.id === ty.id), onclick: () => { chosen = ty; auto = false; note.textContent = ''; paintChips(); }, text: typeLabel(ty) })));
-  }
+  /** Fills the business box from what the founder already told us, until they type their own. */
   async function pickFromIdea() {
-    if (!auto && chosen) return;
+    if (!auto && biz.value.trim()) return;
     const text = getIdea();
     let ty = detectType(text);
     if (!ty) ty = await aiType(text, getProjectId());
-    if (dead || !ty) return;
-    chosen = ty; note.textContent = t('map.detected'); paintChips();
+    if (dead || !ty || (!auto && biz.value.trim())) return;
+    chosen = ty; biz.value = typeLabel(ty); note.textContent = t('map.detected');
   }
   const setStatus = (el) => mount(status, el);
 
   async function search(coords) {
     if (busy) return;
-    const ideaText = getIdea().trim();
-    if (!chosen && !ideaText) { setStatus(notice('warn', t('map.pickType'))); return; }
+    const typed = biz.value.trim(), ideaText = typed || getIdea().trim();
+    chosen = detectType(typed) || (typed && chosen && typed === typeLabel(chosen) ? chosen : null) || (!typed ? detectType(ideaText) : null);
+    if (!chosen && !ideaText) { setStatus(notice('warn', t('map.pickType'))); biz.focus(); return; }
     const where = place.value.trim();
     if (!coords && !where) { setStatus(notice('warn', t('map.needPlace'))); place.focus(); return; }
     busy = true; goBtn.disabled = meBtn.disabled = true;
     setStatus(h('p', { class: 'status status-saving', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), t('map.searching')));
     try {
-      const bizLabel = chosen ? chosen.label.en : ideaText.split(/\s+/).slice(0, 4).join(' ');
+      const bizLabel = chosen ? chosen.label.en : ideaText.split(/\s+/).slice(0, 6).join(' ');
       const placeQuery = coords ? `${coords.lat.toFixed(5)},${coords.lon.toFixed(5)}` : where;
       const gmapSearch = `${bizLabel} near ${placeQuery}`;
       const gmapEmbedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(gmapSearch)}&t=&z=14&ie=UTF8&iwloc=&output=embed`;
@@ -190,21 +189,19 @@ export function createMapPanel({ getIdea = () => '', getPlace = () => '', getPro
       setStatus(notice('error', e?.message === 'geocode' || e instanceof TypeError ? t('map.err') : errorText(e)));
     } finally { busy = false; goBtn.disabled = meBtn.disabled = false; }
   }
-  goBtn.addEventListener('click', () => search());
-  place.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); search(); } });
+  const bar = h('form', { class: 'map-search', role: 'search', onsubmit: (e) => { e.preventDefault(); search(); } },
+    h('div', { class: 'ms-field' }, icon('search', { size: 20 }), biz),
+    h('div', { class: 'ms-field' }, icon('pin', { size: 20 }), place, meBtn),
+    goBtn);
   meBtn.addEventListener('click', () => {
     if (!navigator.geolocation) { setStatus(notice('warn', t('map.geoDenied'))); return; }
     navigator.geolocation.getCurrentPosition((pos) => search({ lat: pos.coords.latitude, lon: pos.coords.longitude }), () => setStatus(notice('warn', t('map.geoDenied'))), { timeout: 12000 });
   });
 
-  const dict = dictateButton(place);
   const el = h('section', { class: 'panel map-panel', id: 'map-panel', 'aria-labelledby': 'map-h' },
     h('p', { class: 'grow-k grad-text', text: t('map.k') }), h('h2', { id: 'map-h', text: t('map.title') }), h('p', { class: 'hint', text: t('map.sub') }),
-    h('div', { class: 'map-controls' },
-      h('div', {}, h('p', { style: 'font-weight:600;margin:0 0 .4rem', text: t('map.type') }), chipHost, note),
-      h('div', { class: 'map-row' }, h('div', { class: 'field' }, placeLabel, place), meBtn, goBtn), dict),
+    h('div', { class: 'map-controls' }, bar, note),
     status, mapBox, results);
-  paintChips();
   const sug = getPlace(); if (sug) place.value = sug;
   return {
     el,

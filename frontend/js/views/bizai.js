@@ -82,8 +82,8 @@ export default function bizai(ctx) {
     });
   }
 
-  async function send({ text, tool } = {}) {
-    if (busy) return;
+  async function send({ text, tool, onReply } = {}) {
+    if (busy) { onReply?.(null, null, { code: 'BUSY' }); return; }
     const typed = text === undefined;
     const msg = (typed ? input.value : text).trim();
     if (!msg) { status.set('error', t('mentor.empty')); input.focus(); return; }
@@ -108,7 +108,9 @@ export default function bizai(ctx) {
         reply = fromServer(r.reply); mine.at = r.question.createdAt;
       }
       messages.push(reply); if (att) setFile(null);
+      onReply?.(reply.text, reply.language);
     } catch (e) {
+      onReply?.(null, null, e);
       if (dead || seq !== opened) return;
       messages = messages.filter((m) => m !== mine);        // nothing was saved: the words go back into the box
       if (!input.value.trim()) { input.value = msg; grow(); }
@@ -250,8 +252,8 @@ export default function bizai(ctx) {
   const wanted = ctx?.query?.get('chat');
   if (wanted && !guest) openChat(wanted);
   // the voice assistant hands a spoken question over here
-  state.hooks.askBizAi = (text) => send({ text });
-  if (state.pendingAsk) { const q = state.pendingAsk; state.pendingAsk = null; send({ text: q }); }
+  state.hooks.askBizAi = (text, onReply) => send({ text, onReply });
+  if (state.pendingAsk) { const q = state.pendingAsk; state.pendingAsk = null; send(typeof q === 'string' ? { text: q } : { text: q.text, onReply: q.onReply }); }
 
   // on a phone the floating voice button would cover Send; this box has its own microphone
   const see = new IntersectionObserver(([e]) => document.body.classList.toggle('biz-typing-on', e.isIntersecting));

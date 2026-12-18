@@ -39,6 +39,7 @@ const ICONS = {
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
   map: '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7"/>',
+  micOff: '<path d="M15 9.4V6a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 5.1 2.1M5 11a7 7 0 0 0 11.5 5.4M19 11a7 7 0 0 1-.6 2.8M12 18v3M8.5 21h7M3 3l18 18"/>',
   send: '<path d="M21 3L10 14"/><path d="M21 3l-7 18-4-7-7-4z"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -307,33 +308,80 @@ export function voicesFor(langCode) {
   const exact = all.filter((v) => v.lang.toLowerCase().replace('_', '-') === base);
   return exact.length ? exact : all.filter((v) => v.lang.toLowerCase().replace('_', '-').startsWith(short));
 }
+/* One voice per language for the whole visit, and the same one next time: the voice list loads in stages,
+   so picking "the first one we see" gave a different voice from one answer to the next. */
+const chosenVoice = {};
+let voicesSettled = false;
+const VOICE_KEY = (code) => `bm.voice.${code}`;
+function rankVoices(list, base) {
+  const score = (v) => (v.lang.toLowerCase().replace('_', '-') === base ? 0 : 2) + (v.localService ? 0 : 1);
+  return [...list].sort((a, b) => score(a) - score(b) || a.name.localeCompare(b.name));
+}
 export function pickVoice(langCode) {
+  if (!ttsSupported()) return null;
+  const all = speechSynthesis.getVoices();
+  const keep = chosenVoice[langCode];
+  if (keep && all.some((v) => v.voiceURI === keep.voiceURI)) return keep;
   const list = voicesFor(langCode);
-  return list.find((v) => v.localService) || list[0] || null;
+  if (!list.length) return null;
+  let saved = null;
+  try { saved = localStorage.getItem(VOICE_KEY(langCode)); } catch { /* ignore */ }
+  const v = list.find((x) => x.voiceURI === saved) || rankVoices(list, langMeta(langCode).bcp47.toLowerCase())[0];
+  if (voicesSettled) {   // only remember a choice made from the full list
+    chosenVoice[langCode] = v;
+    try { localStorage.setItem(VOICE_KEY(langCode), v.voiceURI); } catch { /* ignore */ }
+  }
+  return v;
+}
+/** The language to speak a text in: the one whose writing it is in, so one reply never switches voice halfway. */
+const SCRIPT = { hi: /[\u0900-\u097F]/, mr: /[\u0900-\u097F]/, bn: /[\u0980-\u09FF]/, as: /[\u0980-\u09FF]/, pa: /[\u0A00-\u0A7F]/, gu: /[\u0A80-\u0AFF]/,
+  or: /[\u0B00-\u0B7F]/, ta: /[\u0B80-\u0BFF]/, te: /[\u0C00-\u0C7F]/, kn: /[\u0C80-\u0CFF]/, ml: /[\u0D00-\u0D7F]/, ur: /[\u0600-\u06FF]/ };
+function voiceLangFor(text, wanted) {
+  const ui = uiLang();
+  const fits = (code) => (code === 'en' ? !Object.values(SCRIPT).some((re) => re.test(text)) : SCRIPT[code]?.test(text));
+  if (fits(wanted)) return wanted;
+  if (fits(ui)) return ui;
+  return Object.keys(SCRIPT).find((c) => SCRIPT[c].test(text) && (c === wanted || c === ui)) || Object.keys(SCRIPT).find((c) => SCRIPT[c].test(text)) || 'en';
 }
 export function whenVoicesReady() {
   return new Promise((resolve) => {
     if (!ttsSupported()) return resolve();
-    if (speechSynthesis.getVoices().length) return resolve();
-    const done = () => { speechSynthesis.removeEventListener('voiceschanged', done); resolve(); };
+    if (voicesSettled) return resolve();
+    const done = () => { speechSynthesis.removeEventListener('voiceschanged', done); voicesSettled = speechSynthesis.getVoices().length > 0; resolve(); };
     speechSynthesis.addEventListener('voiceschanged', done);
-    setTimeout(done, 1200);
+    setTimeout(done, speechSynthesis.getVoices().length ? 400 : 1200);
   });
 }
 /** Speak only if a matching voice exists. Returns { ok, voice } — ok=false means nothing was spoken. */
+let speechRun = 0;
 export function speak(text, langCode, { onEnd, onError } = {}) {
-  if (!ttsSupported()) return { ok: false, voice: null };
-  const voice = pickVoice(langCode);
+  if (!ttsSupported() || !text) return { ok: false, voice: null };
+  const voice = pickVoice(voiceLangFor(String(text), langCode));
   if (!voice) return { ok: false, voice: null };
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.voice = voice; u.lang = voice.lang; u.rate = 0.95;
-  u.onend = () => onEnd?.();
-  u.onerror = (e) => { if (e.error !== 'canceled' && e.error !== 'interrupted') onError?.(e.error); else onEnd?.(); };
-  speechSynthesis.speak(u);
+  const run = ++speechRun;
+  // long answers are spoken sentence by sentence: Chrome stops a single long utterance after about 15 seconds
+  const parts = String(text).match(/[^.!?।॥؟\n]+[.!?।॥؟]*\s*/g)?.reduce((a, s) => {
+    if (a.length && (a[a.length - 1] + s).length < 180) a[a.length - 1] += s; else a.push(s);
+    return a;
+  }, []).map((s) => s.trim()).filter(Boolean) || [String(text)];
+  let i = 0, finished = false;
+  const finish = (err) => { if (finished || run !== speechRun) return; finished = true; if (err) onError?.(err); else onEnd?.(); };
+  const next = () => {
+    if (run !== speechRun) return;
+    if (i >= parts.length) { finish(); return; }
+    try {
+      const u = new SpeechSynthesisUtterance(parts[i++]);
+      u.voice = voice; u.lang = voice.lang; u.rate = 1;
+      u.onend = next;
+      u.onerror = (e) => { if (e.error === 'canceled' || e.error === 'interrupted') finish(); else finish(e.error); };
+      speechSynthesis.speak(u);
+    } catch (e) { finish(e?.message || 'speak-failed'); }
+  };
+  next();
   return { ok: true, voice };
 }
-export function stopSpeaking() { if (ttsSupported()) speechSynthesis.cancel(); }
+export function stopSpeaking() { if (ttsSupported()) { speechRun++; speechSynthesis.cancel(); } }
 
 /* ---------- misc ---------- */
 export function debounce(fn, ms = 350) { let id; const d = (...a) => { clearTimeout(id); id = setTimeout(() => fn(...a), ms); }; d.cancel = () => clearTimeout(id); return d; }

@@ -4,7 +4,7 @@ import { t } from '../i18n.js';
 import { state } from '../state.js';
 import { api } from '../api.js';
 import { onVisible, inrCompact } from '../charts.js';
-import { loadGrowth, runGrowth, liftPercent, lastProjectId, perDay, perMonth } from '../growth.js';
+import { loadGrowth, runGrowth, liftPercent, lastProjectId, perDay, perMonth, COST_KEYS } from '../growth.js';
 import { growthView } from '../growthview.js';
 import { openProjectForm } from './projects.js';
 import { getSavedIdea } from './welcome.js';
@@ -52,6 +52,16 @@ export default function dashboard(ctx) {
   const desc = h('textarea', { id: 'g-desc', name: 'description', rows: 5, maxlength: 1500, placeholder: t('grow.descHint') });
   const num = (id, label, ph, required = false) => field({ label: required ? label : `${label} (${t('grow.optional')})`, name: id, type: 'number', required, attrs: { min: 0, step: 'any', inputmode: 'numeric', placeholder: t('grow.eg', { v: ph }) } });
   const rev = num('revenue', t('grow.rev'), '1,700', true), exp = num('expenses', t('grow.exp'), '1,200', true), cust = num('customers', t('grow.cust'), '40'), team = num('team', t('grow.team'), '3');
+  const detailField = (name, label, ph) => field({ label, name, type: 'number', attrs: { min: 0, step: 'any', inputmode: 'decimal', placeholder: t('grow.eg', { v: ph }) } });
+  const DETAIL_PH = { raw: '700', wages: '300', rent: '150', transport: '50', other: '0' };
+  const detailNote = h('p', { class: 'hint gf-dnote', 'aria-live': 'polite' });
+  const details = h('details', { class: 'gf-details' },
+    h('summary', {}, icon('rupee', { size: 18 }), h('span', { text: t('grow.details') })),
+    h('p', { class: 'hint', text: t('grow.detailsHint') }),
+    h('div', { class: 'gf-dgrid' },
+      detailField('price', t('grow.price'), '15'), detailField('items', t('grow.items'), '100'),
+      COST_KEYS.map((k) => detailField(`cost_${k}`, t(`grow.c.${k}`), DETAIL_PH[k]))),
+    detailNote);
   const err = h('p', { class: 'field-error', id: 'g-err', role: 'alert' });
   const runBtn = h('button', { type: 'submit', class: 'btn btn-primary btn-lg btn-block btn-glow grow-run' }, icon('spark', { size: 22 }), h('span', { class: 'run-label', text: t('grow.run') }));
   desc.required = true;
@@ -72,9 +82,31 @@ export default function dashboard(ctx) {
       h('div', { class: 'field gf-pick' }, h('label', { for: 'g-proj', text: t('grow.project') + ' *' }), h('div', { class: 'gf-pick-row' }, select, addBtn)),
       fillBar()),
     h('div', { class: 'gf-desc field' }, h('label', { for: 'g-desc', text: t('grow.desc') + ' *' }), desc, h('div', { class: 'gf-desc-foot' }, count, dictateButton(desc))),
-    h('div', { class: 'gf-act' }, h('p', { class: 'gf-span' }, icon('calendar', { size: 16 }), t('grow.forecast')), h('div', { class: 'gf-nums' }, rev, exp, cust, team), math, err, retry, runBtn));
+    h('div', { class: 'gf-act' }, h('p', { class: 'gf-span' }, icon('calendar', { size: 16 }), t('grow.forecast')), h('div', { class: 'gf-nums' }, rev, exp, cust, team), details, math, err, retry, runBtn));
   const val = (name) => { const v = form.elements[name]?.value; return v === '' || v === undefined ? null : Number(v); };
   const setVal = (name, v) => { if (form.elements[name]) form.elements[name].value = v ?? ''; };
+  const DETAIL_NAMES = ['price', 'items', ...COST_KEYS.map((k) => `cost_${k}`)];
+  /** The details as saved with a report, or null when none were given. */
+  function readDetails() {
+    const costs = {};
+    COST_KEYS.forEach((k) => { const v = val(`cost_${k}`); if (v > 0) costs[k] = v; });
+    const price = val('price'), items = val('items');
+    if (!Object.keys(costs).length && !(price > 0) && !(items > 0)) return null;
+    return { costs, price: price > 0 ? price : null, items: items > 0 ? items : null };
+  }
+  function writeDetails(d) {
+    setVal('price', d?.price); setVal('items', d?.items);
+    COST_KEYS.forEach((k) => setVal(`cost_${k}`, d?.costs?.[k]));
+    if (d) details.open = true;
+  }
+  /** Details add up into the day's costs, and price x items into the day's sales. */
+  function applyDetails() {
+    const d = readDetails(), lines = [];
+    const sum = d ? Object.values(d.costs).reduce((a, x) => a + x, 0) : 0;
+    if (sum > 0) { setVal('expenses', Math.round(sum * 100) / 100); lines.push(t('grow.summed', { amount: formatINR(sum, { paise: true }) })); }
+    if (d?.price && d?.items) { const s = Math.round(d.price * d.items * 100) / 100; setVal('revenue', s); lines.push(t('grow.salesCalc', { price: formatINR(d.price, { paise: true }), n: d.items, amount: formatINR(s, { paise: true }) })); }
+    detailNote.textContent = lines.join(' ');
+  }
 
   function fillSelect() {
     mount(select, h('option', { value: '', text: t('grow.pickProject'), selected: !selected }),
@@ -89,14 +121,16 @@ export default function dashboard(ctx) {
     dirty = !!draft; clearInvalid();
     desc.value = g?.inputs?.description ?? selected?.description ?? '';
     setVal('revenue', g?.inputs?.revenue); setVal('expenses', g?.inputs?.expenses); setVal('customers', g?.inputs?.customers); setVal('team', g?.inputs?.team);
+    details.open = false; writeDetails(g?.inputs?.details || null); detailNote.textContent = '';
     runBtn.querySelector('.run-label').textContent = saved ? t('grow.rerun') : t('grow.run');
     updateCount(); paintMath();
   }
   // dictation must also fire "input" for its text to be drafted
   form.addEventListener('input', (e) => {
     if (e.target === select) return;
+    if (DETAIL_NAMES.includes(e.target.name)) applyDetails();
     dirty = true; clearInvalid(); updateCount(); paintMath();
-    try { localStorage.setItem(draftKey(), JSON.stringify({ description: desc.value, revenue: form.elements.revenue.value, expenses: form.elements.expenses.value, customers: form.elements.customers.value, team: form.elements.team.value })); } catch { /* storage blocked */ }
+    try { localStorage.setItem(draftKey(), JSON.stringify({ description: desc.value, revenue: form.elements.revenue.value, expenses: form.elements.expenses.value, customers: form.elements.customers.value, team: form.elements.team.value, details: readDetails() })); } catch { /* storage blocked */ }
   });
   const warn = (e) => { if (dirty && desc.value.trim()) { e.preventDefault(); e.returnValue = ''; } };
   window.addEventListener('beforeunload', warn);
@@ -136,7 +170,7 @@ export default function dashboard(ctx) {
     mount(resultHost, loadingResult());
     resultHost.scrollIntoView({ behavior: 'smooth', block: 'start' });
     try {
-      await runGrowth({ project: selected, description, revenue: perMonth(revenue), expenses: perMonth(expenses), customers: perMonth(val('customers')), team: val('team') });
+      await runGrowth({ project: selected, description, revenue: perMonth(revenue), expenses: perMonth(expenses), customers: perMonth(val('customers')), team: val('team'), details: readDetails() });
       if (dead) return;
       try { localStorage.removeItem(draftKey()); } catch { /* ignore */ }
       renderKpis(); showResult(); prefill();

@@ -1,11 +1,13 @@
-// Voice assistant: one floating mic on every screen.
-//  • Tap with a text box focused → dictation into that box.
-//  • Tap anywhere else → full Gemini-powered voice command & form-filling assistant in all 13 languages.
-//  • Works with browser SpeechRecognition AND MediaRecorder → Gemini audio fallback.
-import { h, icon, createRecognizer, recognitionSupported, micErrorText, speak, stopSpeaking, toast, errorText, micOn } from './ui.js';
+// Voice assistant: one floating mic on every screen, and no panel.
+//  • Tap the mic: it turns on and listens. Tap again: it turns off (muted icon).
+//  • While it is on, it listens → understands (in all 13 languages) → says the answer aloud → listens again.
+//  • A small caption next to the mic shows what it heard and what it answered, for noisy places and for people who cannot hear.
+//  • Listening uses the device's own speech-to-text when it supports the language (fast), else a short recording sent to Gemini.
+//  • Nothing that was silent is ever sent. After two silent turns in a row the mic turns itself off.
+import { h, icon, createRecognizer, recognitionSupported, micErrorText, speak, stopSpeaking, toast, errorText, micOn, whenVoicesReady } from './ui.js';
 import { t, getLang, setLang, langMeta, isUiFallback, LANGS } from './i18n.js';
 import { state, navigate } from './state.js';
-import { INTENTS, matchIntent, matchLanguage, exampleWord } from './voice-intents.js';
+import { INTENTS, matchIntent, matchLanguage } from './voice-intents.js';
 import { interpretWithGemini, collectScreenContext } from './voice-gemini.js';
 import { toggleTheme, setTheme } from './theme.js';
 import { lastProjectId } from './growth.js';
@@ -17,11 +19,47 @@ const ROUTES = {
   onboarding: '#/onboarding', roadmap: '#/roadmap', newproject: '#/projects?new=1',
   welcome: '#/welcome', bizai: '#/bizai', analysis: '#/analysis', radar: '#/radar',
 };
-const TEXT_FIELD = 'textarea, input[type="text"], input[type="search"], input[type="email"], input[type="number"], input:not([type])';
-let panel, ui, rec = null, listening = false, mediaRec = null, recording = false, dictTarget = null, fab = null;
+const SILENT_TURNS_BEFORE_OFF = 2;
+
+let on = false;            // the mic is switched on (a conversation is going on)
+let phase = 'off';         // off | listening | thinking | speaking | waiting (between turns)
+let fab = null, cap = null, capTimer = 0;
+let rec = null, mediaRec = null, audioCtx = null, silenceTimer = null;
+let silentTurns = 0, previous = '', turn = 0;
+const noDeviceStt = new Set();   // languages this browser cannot listen in: recorded and sent to Gemini instead
 
 const signed = () => !!state.session;
-const say = (msg, lang = getLang()) => { if (msg && !isUiFallback()) speak(msg, lang); };
+
+/* ---------- caption + speech ---------- */
+function caption(text, { error = false } = {}) {
+  if (!cap) return;
+  clearTimeout(capTimer);
+  cap.textContent = text || '';
+  cap.classList.toggle('is-error', error);
+  cap.hidden = !text;
+  // when the mic is off, the last answer stays readable for a while and then goes
+  if (!on && text) capTimer = setTimeout(() => { if (!on) cap.hidden = true; }, 9000);
+}
+/** Says the text (and shows it), then carries on listening if the mic is still on. */
+function answer(text, lang = getLang(), { error = false, then } = {}) {
+  const myTurn = turn;
+  caption(text, { error });
+  let done = false, guard = 0;
+  const next = () => { if (done) return; done = true; clearTimeout(guard); if (myTurn !== turn) return; then?.(); resume(); };
+  if (!text) { next(); return; }
+  phase = 'speaking'; paint();
+  const r = isUiFallback() ? { ok: false } : speak(text, lang, { onEnd: next, onError: next });
+  // no voice on this device for the language: leave time to read the caption
+  if (!r.ok) setTimeout(next, Math.min(6000, 1500 + text.length * 45));
+  // some browsers never say that speech ended: never stay stuck on "speaking"
+  else guard = setTimeout(next, 4000 + text.length * 110);
+}
+/** One turn is over (an answer was spoken, or nothing was heard): listen again while the mic is on. */
+function resume() {
+  if (!on) { phase = 'off'; paint(); return; }
+  phase = 'waiting'; paint();
+  setTimeout(() => { if (on && phase === 'waiting') listen(); }, 250);
+}
 
 /* ---------- form filling ---------- */
 const FIELD_ALIASES = {
@@ -82,7 +120,7 @@ function applyFields(fields = {}) {
 /** A search form may run by voice. Every other form is only pointed at: the person presses the button. */
 function finishForm(el) {
   const form = el?.form || el?.closest('form'); if (!form) return false;
-  if (form.matches('.filters')) { setTimeout(() => form.requestSubmit(), 350); return false; }
+  if (form.matches('.filters, .map-search')) { setTimeout(() => form.requestSubmit(), 350); return false; }
   const btn = form.querySelector('[type="submit"]');
   return btn && !btn.disabled ? pointAt(btn) : false;
 }
@@ -93,71 +131,68 @@ function run(id, customReply, lang = getLang()) {
   const needsAuth = ['dashboard', 'projects', 'newproject', 'profile', 'onboarding', 'mentor', 'blueprint', 'plan', 'tasks', 'slides', 'analyse', 'analysis', 'radar'].includes(id)
     || (!state.guest && ['bizai', 'prices', 'loans', 'legal', 'roadmap'].includes(id));
   if (needsAuth && !signed()) {
-    setResult(t('voice.needSignin'), true);
     navigate('#/welcome');
-    closeSoon();
+    answer(t('voice.needSignin'), getLang(), { error: true });
     return true;
   }
   const name = it ? t(it.nav) : { onboarding: t('nav.profile'), roadmap: t('nav.roadmap'), welcome: t('nav.signin'), analysis: t('ana.nav'), radar: t('rad.t') }[id] || (['blueprint', 'plan', 'tasks', 'slides'].includes(id) ? t(`tab.${id}`) : id);
-  const go = (hash, then) => {
-    setResult(customReply || t('voice.opening', { name }), false);
-    navigate(hash);
-    closeSoon();
-    if (then) setTimeout(then, 700);
-  };
+  const said = customReply || t('voice.opening', { name }), sayLang = customReply ? lang : getLang();
+  const go = (hash, then) => { navigate(hash); if (then) setTimeout(then, 700); answer(said, sayLang); };
   const pid = lastProjectId() || [...state.cache.projectById.keys()][0];
   switch (id) {
     case 'home': go(signed() ? '#/dashboard' : '#/'); break;
     case 'start': case 'welcome': go('#/welcome'); break;
     case 'analyse': go('#/dashboard', () => { const el = document.getElementById('g-desc'); el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); el?.focus({ preventScroll: true }); }); break;
     case 'map':
-      if (signed()) go('#/dashboard', () => document.getElementById('map-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-      else go('#/', () => document.getElementById('map-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+      go(signed() ? '#/dashboard' : '#/', () => document.getElementById('map-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
       break;
     case 'mentor': case 'blueprint': case 'plan': case 'tasks': case 'slides':
       go(pid ? `#/projects/${encodeURIComponent(pid)}?tab=${id}` : '#/projects');
       break;
-    case 'theme': toggleTheme(); setResult(customReply || t('voice.themeSet'), false); closeSoon(); break;
-    case 'help': setResult(t('voice.tryFull'), false); break;
+    case 'theme': toggleTheme(); answer(customReply || t('voice.themeSet'), sayLang); break;
+    case 'help': answer(t('voice.tryFull')); break;
     default:
       if (ROUTES[id]) go(ROUTES[id]);
       else return false;
   }
-  if (id !== 'help' && id !== 'theme') say(customReply || t('voice.opening', { name }), customReply ? lang : getLang());
   return true;
 }
 
-let closeTimer = null;
-function closeSoon() { clearTimeout(closeTimer); closeTimer = setTimeout(() => panel?.open && panel.close(), 1200); }
+/** Plain text for speaking: no markdown stars, bullets or emoji. */
+const speakable = (s) => String(s || '').replace(/\*\*?|__|`|#+\s/g, '').replace(/^\s*[•\-–]\s*/gm, '').replace(/\p{Extended_Pictographic}\uFE0F?/gu, '').replace(/([.!?:;।॥؟])[ \t]*\n+/g, '$1 ').replace(/\n+/g, '. ').replace(/\s+/g, ' ').trim();
 
-let handsFreeTurns = 0, previous = '', viaMic = false;   // viaMic: the last message was spoken, not typed
-/** After a question or a filled form the mic opens once more, but only when the app has finished speaking. */
-function listenAgain() {
-  if (!viaMic || handsFreeTurns >= 2 || !panel?.open) return;
-  handsFreeTurns++;
-  setTimeout(() => { if (panel?.open && !recording && !listening) startMic(); }, 350);
-}
-function answer(msg, lang, then) {
-  setResult(msg);
-  const r = msg && !isUiFallback() ? speak(msg, lang, { onEnd: then, onError: then }) : { ok: false };
-  if (!r.ok && then) setTimeout(then, 2500);
-}
 function askBizAi(text, reply, lang) {
-  if (!signed() && !state.guest) { setResult(t('voice.needSignin'), true); navigate('#/welcome'); closeSoon(); return true; }
-  answer(reply || t('voice.opening', { name: t('nav.bizai') }), lang);
+  if (!signed() && !state.guest) { navigate('#/welcome'); answer(t('voice.needSignin'), getLang(), { error: true }); return true; }
+  const myTurn = turn;
+  phase = 'thinking'; paint(); caption(reply || t('voice.thinking'));
+  // the AI's answer is read aloud when it arrives, then the mic listens again
+  const onReply = (answerText, answerLang, err) => {
+    if (myTurn !== turn) return;
+    if (err) answer(errorText(err), getLang(), { error: true });
+    else answer(speakable(answerText).slice(0, 900), answerLang || lang);
+  };
   // in a project's mentor chat the question stays there; everywhere else it goes to Biz AI
   const box = document.getElementById('chat-input'), btn = document.querySelector('.mentor .send-btn');
-  if (box && btn && visible(box) && !btn.disabled) { box.value = text; fire(box, 'input'); btn.click(); }
-  else if (state.hooks.askBizAi) state.hooks.askBizAi(text);
-  else { state.pendingAsk = text; navigate('#/bizai'); }
-  closeSoon();
+  if (box && btn && visible(box) && !btn.disabled) {
+    const list = document.querySelector('.mentor .chat-log') || document.querySelector('.mentor');
+    const bots = () => list.querySelectorAll('.msg-bot:not(.pending)');
+    const before = bots().length;
+    box.value = text; fire(box, 'input'); btn.click();
+    const started = Date.now();
+    const wait = setInterval(() => {
+      const ai = bots();
+      if (ai.length > before) { clearInterval(wait); const last = ai[ai.length - 1]; onReply((last.querySelector('.msg-text') || last).textContent, last.querySelector('.msg-text')?.lang || lang); }
+      else if (Date.now() - started > 45000 || myTurn !== turn) { clearInterval(wait); if (myTurn === turn) resume(); }
+    }, 400);
+  } else if (state.hooks.askBizAi) state.hooks.askBizAi(text, onReply);
+  else { state.pendingAsk = { text, onReply }; navigate('#/bizai'); }
   return true;
 }
 
 function executeAiResult(res, heard = '') {
   if (!res || res.error) return false;
   const lang = res.spokenLanguage || getLang();
-  if (res.transcript && ui?.heard) ui.heard.textContent = t('voice.heardIs', { text: res.transcript });
+  if (res.transcript) caption(t('voice.heardIs', { text: res.transcript }));
   previous = `The user said: ${res.transcript || heard}. You answered: ${res.reply || ''}`;
   const hasFields = res.fields && Object.keys(res.fields).length > 0;
   const currentBase = (location.hash || '#/').split('?')[0];
@@ -171,20 +206,16 @@ function executeAiResult(res, heard = '') {
     const done = applyFields(res.fields);
     if (!done.length) return false;
     const list = done.map((d) => d.text).join(' · ');
-    if (panel?.open) {
-      // always shown from the fields themselves; spoken by the AI in the speaker's language, or read from the fields
-      setResult(t('voice.filledList', { list }));
-      const say = lang === getLang() || !res.reply ? t('voice.filledList', { list }) : res.reply;
-      const then = () => { if (res.submit) { panel?.close(); finishForm(done[0].el); } else listenAgain(); };
-      const r = speak(say, lang, { onEnd: then, onError: then });
-      if (!r.ok) setTimeout(then, 3500);
-    } else { toast(t('voice.filledList', { list }), { timeout: 9000 }); if (res.submit) finishForm(done[0].el); }
+    // spoken by the AI in the speaker's language, or read back from the fields themselves
+    const said = lang === getLang() || !res.reply ? t('voice.filledList', { list }) : res.reply;
+    answer(said, lang, { then: () => { if (res.submit) finishForm(done[0].el); } });
+    caption(t('voice.filledList', { list }));
     return true;
   };
 
   if (res.action === 'navigate' && hasFields && res.target) {
     const ok = run(res.target, res.reply, lang);
-    if (ok) setTimeout(fill, 1500);   // the panel has closed and the new page or popup is ready
+    if (ok) setTimeout(fill, 1500);   // the new page or popup is ready
     return ok;
   }
   switch (res.action) {
@@ -193,7 +224,6 @@ function executeAiResult(res, heard = '') {
         const name = langMeta(res.languageCode).name;
         setLang(res.languageCode);
         answer(res.reply || t('voice.langSet', { name }), res.languageCode);
-        closeSoon();
         return true;
       }
       return false;
@@ -201,25 +231,22 @@ function executeAiResult(res, heard = '') {
       if (res.themeMode === 'dark' || res.themeMode === 'light') setTheme(res.themeMode);
       else toggleTheme();
       answer(res.reply || t('voice.themeSet'), lang);
-      closeSoon();
       return true;
     case 'sign_out':
       if (!signed()) return false;
       // never signed out by voice: show the button instead
-      answer(t('voice.tapIt', { name: t('profile.signOut') }), getLang());
-      panel?.close(); navigate('#/profile?tab=security');
+      navigate('#/profile?tab=security');
       setTimeout(() => pointAt(document.querySelector('.sec-how .btn-danger-outline')), 700);
+      answer(t('voice.tapIt', { name: t('profile.signOut') }), getLang());
       return true;
     case 'press': {
-      panel?.close();
       const r = pressControl(res.controlId);
       if (!r) return false;
-      const msg = t(r.how === 'pressed' ? 'voice.opening' : 'voice.tapIt', { name: r.name });
-      toast(msg); say(msg, getLang());
+      answer(t(r.how === 'pressed' ? 'voice.opening' : 'voice.tapIt', { name: r.name }), getLang());
       return true;
     }
     case 'ask':
-      answer(res.reply || t('voice.nomatch'), lang, listenAgain);
+      answer(res.reply || t('voice.nomatch'), lang);
       return true;
     case 'fill_fields':
       if (fill()) return true;
@@ -239,214 +266,223 @@ function executeAiResult(res, heard = '') {
 
 async function handle(text) {
   const spoken = String(text || '').trim();
-  if (!spoken) return;
-  ui.heard.textContent = t('voice.heardIs', { text: spoken });
+  if (!spoken) { resume(); return; }
+  silentTurns = 0;
+  const myTurn = turn;
+  caption(t('voice.heardIs', { text: spoken }));
 
   const words = spoken.split(/\s+/).filter(Boolean);
-  const ctx = collectScreenContext();
-  const simpleCommand = words.length <= 2 && ctx.visibleFields.length === 0 && !previous;
-
   const lc = words.length <= 3 ? matchLanguage(spoken) : null;
-  if (lc) { const name = langMeta(lc).name; setLang(lc); answer(t('voice.langSet', { name }), lc); closeSoon(); return; }
+  if (lc) { const name = langMeta(lc).name; setLang(lc); answer(t('voice.langSet', { name }), lc); return; }
 
-  if (simpleCommand) {
+  // short, clear commands are understood on the device: no waiting for the AI
+  const ctx = collectScreenContext();
+  if (words.length <= 2 && ctx.visibleFields.length === 0 && !previous) {
     const id = matchIntent(spoken, getLang(), signed());
     if (id && run(id)) return;
   }
 
-  setResult(t('voice.thinking'), false);
+  phase = 'thinking'; paint();
   const ai = await interpretWithGemini({ transcript: spoken, language: getLang(), signedIn: signed(), previous });
+  if (myTurn !== turn) return;                 // the mic was switched off meanwhile
   if (executeAiResult(ai, spoken)) return;
-
   const fallbackId = matchIntent(spoken, getLang(), signed());
   if (fallbackId && run(fallbackId)) return;
-
-  setResult(ai?.error ? errorText(ai.error) : ai?.reply || t('voice.nomatch'), true);
+  answer(ai?.error ? errorText(ai.error) : ai?.reply || t('voice.nomatch'), ai?.reply ? ai.spokenLanguage || getLang() : getLang(), { error: !!ai?.error });
 }
 
-/* ---------- recognition + Gemini any-language audio capture (with auto-silence stop) ---------- */
-let audioCtx = null, silenceTimer = null;
-function stop() {
+async function handleAudio(blob) {
+  const myTurn = turn;
+  phase = 'thinking'; paint(); caption(t('voice.thinking'));
+  const b64 = await new Promise((res) => { const r = new FileReader(); r.onloadend = () => res(String(r.result || '').split(',')[1] || ''); r.onerror = () => res(''); r.readAsDataURL(blob); });
+  if (!b64 || myTurn !== turn) { resume(); return; }
+  silentTurns = 0;
+  const ai = await interpretWithGemini({ audioBase64: b64, audioMimeType: blob.type || 'audio/webm', language: getLang(), signedIn: signed(), previous });
+  if (myTurn !== turn) return;
+  if (executeAiResult(ai)) return;
+  if (ai?.error) answer(errorText(ai.error), getLang(), { error: true });
+  else answer(ai?.reply || t('voice.nomatch'), ai?.reply ? ai.spokenLanguage || getLang() : getLang());
+}
+
+/* ---------- listening ---------- */
+function stopCapture() {
   clearTimeout(silenceTimer);
   try { audioCtx?.close(); } catch { /* ignore */ }
   audioCtx = null;
-  try { rec?.stop(); } catch { /* ignore */ }
-  try { if (mediaRec && mediaRec.state !== 'inactive') mediaRec.stop(); } catch { /* ignore */ }
+  try { rec?.abort(); } catch { /* ignore */ }
+  rec = null;
+  try { if (mediaRec && mediaRec.state !== 'inactive') { mediaRec.onstop = null; mediaRec.stop(); } } catch { /* ignore */ }
+  try { mediaRec?.stream?.getTracks().forEach((tr) => tr.stop()); } catch { /* ignore */ }
+  mediaRec = null;
+}
+function heardNothing() {
+  if (!on) return;
+  silentTurns++;
+  if (silentTurns >= SILENT_TURNS_BEFORE_OFF) { turnOff(); caption(t('voice.autoOff')); return; }
+  resume();
+}
+function micFailed(code) {
+  // a blocked or missing microphone will not fix itself: switch off and say why
+  turnOff();
+  caption(micErrorText(code), { error: true });
+  toast(micErrorText(code), { type: 'error' });
 }
 
-function listen({ target = null } = {}) {
-  if (listening) { stop(); return; }
-  dictTarget = target;
-  const base = target ? target.value.trim() : '';
-  rec = createRecognizer({
-    lang: langMeta(getLang()).bcp47, interim: true,
-    onStart: () => { listening = true; paint(); setResult(target ? t('voice.dictating') : t('voice.listeningNow'), false); },
+function listen() {
+  if (!on) return;
+  stopCapture();
+  const lang = getLang();
+  phase = 'listening'; paint(); caption(t('voice.on'));
+  if (recognitionSupported() && !noDeviceStt.has(lang)) listenOnDevice(lang);
+  else if (navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined') record();
+  else micFailed('unknown');
+}
+
+/** The device turns speech into text itself: fastest, and nothing is uploaded until the words are ready. */
+function listenOnDevice(lang) {
+  let gotText = '', done = false;
+  const myTurn = turn;
+  const r = createRecognizer({
+    lang: langMeta(lang).bcp47, interim: true,
     onResult: (text, final) => {
-      if (target) { target.value = (base ? `${base} ` : '') + text; target.dispatchEvent(new Event('input', { bubbles: true })); }
-      else { ui.heard.textContent = text; if (final) { viaMic = true; handle(text); } }
+      if (myTurn !== turn) return;
+      gotText = text; caption(text);
+      if (final && !done) { done = true; try { r.stop(); } catch { /* ignore */ } handle(text); }
     },
-    onError: (code) => { setResult(micErrorText(code), true); },
-    onEnd: () => { listening = false; paint(); },
+    onError: (code) => {
+      if (myTurn !== turn || done) return;
+      if (code === 'language-not-supported' || code === 'service-not-allowed' || code === 'network') {
+        // this browser cannot listen in this language (or needs a server it cannot reach): record instead
+        done = true; noDeviceStt.add(lang); setTimeout(() => { if (on && myTurn === turn) record(); }, 150);
+      } else if (code === 'not-allowed' || code === 'audio-capture') { done = true; micFailed(code); }
+      else if (code === 'no-speech') { done = true; heardNothing(); }
+      else if (code !== 'aborted') { done = true; heardNothing(); }
+    },
+    onEnd: () => {
+      if (myTurn !== turn || done) return;
+      done = true;
+      if (gotText) handle(gotText); else heardNothing();
+    },
   });
-  try { rec.start(); } catch { setResult(micErrorText('unknown'), true); }
+  rec = r;
+  try { r.start(); } catch { noDeviceStt.add(lang); record(); }
 }
 
-async function toggleAudioRecord() {
-  if (recording) { stop(); return; }
-  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-    if (recognitionSupported()) { listen(); return; }
-    setResult(t('voice.panelUnsupported'), true);
-    return;
-  }
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const mime = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
-    mediaRec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
-    const chunks = [];
-    mediaRec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
-    mediaRec.onstop = async () => {
-      recording = false; micOn(false); paint();
-      clearTimeout(silenceTimer);
-      try { audioCtx?.close(); } catch { /* ignore */ }
-      audioCtx = null;
-      stream.getTracks().forEach((tr) => tr.stop());
-      const blob = new Blob(chunks, { type: mediaRec.mimeType || 'audio/webm' });
-      if (blob.size < 400) return;
-      const reader = new FileReader();
-      reader.onloadend = async () => {
-        const b64 = String(reader.result || '').split(',')[1] || '';
-        if (!b64) return;
-        setResult(t('voice.thinking'), false);
-        const ai = await interpretWithGemini({ audioBase64: b64, audioMimeType: blob.type || 'audio/webm', language: getLang(), signedIn: signed(), previous });
-        if (!executeAiResult(ai)) {
-          if (ai?.error) setResult(errorText(ai.error), true);
-          else answer(ai?.reply || t('voice.nomatch'), ai?.reply ? ai.spokenLanguage || getLang() : getLang());
-        }
-      };
-      reader.readAsDataURL(blob);
-    };
-    micOn(true);   // stops any speech first, so the app does not record itself
-    viaMic = true; mediaRec.start();
-    recording = true;
-    paint();
-    setResult(t('voice.listeningNow'), false);
+/** Records one short sentence and sends it to Gemini. Stops soon after the person stops talking. */
+async function record() {
+  const myTurn = turn;
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+  catch (e) { if (myTurn === turn) micFailed(e?.name === 'NotFoundError' ? 'audio-capture' : 'not-allowed'); return; }
+  if (myTurn !== turn || !on) { stream.getTracks().forEach((tr) => tr.stop()); return; }
+  const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find((m) => MediaRecorder.isTypeSupported?.(m)) || '';
+  const mr = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+  mediaRec = mr;
+  const chunks = [];
+  let heardSpeech = false;
+  mr.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+  mr.onstop = () => {
+    stream.getTracks().forEach((tr) => tr.stop());
+    micOn(false);
+    clearTimeout(silenceTimer);
+    try { audioCtx?.close(); } catch { /* ignore */ }
+    audioCtx = null; mediaRec = null;
+    if (myTurn !== turn || !on) return;
+    const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
+    if (!heardSpeech || blob.size < 1500) { heardNothing(); return; }   // silence is never sent
+    handleAudio(blob);
+  };
+  micOn(true);   // stops any speech first, so the app does not record itself
+  mr.start(250);
 
-    // Auto-stop shortly after the user finishes speaking so it feels completely hands-free
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) {
-        audioCtx = new AC();
-        const src = audioCtx.createMediaStreamSource(stream);
-        const analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 1024;
-        src.connect(analyser);
-        const buf = new Uint8Array(analyser.fftSize);
-        let heardSpeech = false;
-        let lastSoundAt = performance.now();
-        const startedAt = lastSoundAt;
-        const watch = () => {
-          if (!recording || !audioCtx) return;
-          analyser.getByteTimeDomainData(buf);
-          let sum = 0;
-          for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
-          const rms = Math.sqrt(sum / buf.length);
-          const now = performance.now();
-          if (rms > 0.015) { heardSpeech = true; lastSoundAt = now; }
-          if ((heardSpeech && now - lastSoundAt > 1600) || now - startedAt > 12000) {
-            stop();
-            return;
-          }
-          silenceTimer = setTimeout(watch, 160);
-        };
-        silenceTimer = setTimeout(watch, 350);
-      } else {
-        silenceTimer = setTimeout(() => { if (recording) stop(); }, 7000);
+  // voice activity: learn the room's noise for a moment, then wait for speech and for the pause after it
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) { heardSpeech = true; silenceTimer = setTimeout(() => { if (mr.state !== 'inactive') mr.stop(); }, 6000); return; }
+  try {
+    audioCtx = new AC();
+    const analyser = audioCtx.createAnalyser(); analyser.fftSize = 1024;
+    audioCtx.createMediaStreamSource(stream).connect(analyser);
+    const buf = new Uint8Array(analyser.fftSize);
+    const startedAt = performance.now();
+    let noise = 0, samples = 0, lastSoundAt = startedAt, loudFrames = 0;
+    const watch = () => {
+      if (mr.state === 'inactive') return;
+      analyser.getByteTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
+      const rms = Math.sqrt(sum / buf.length), now = performance.now();
+      if (now - startedAt < 300) { noise += rms; samples++; }
+      else {
+        const floor = samples ? noise / samples : 0.01;
+        const threshold = Math.max(0.02, floor * 2.2);
+        if (rms > threshold) { loudFrames++; if (loudFrames >= 2) heardSpeech = true; lastSoundAt = now; } else loudFrames = 0;
       }
-    } catch {
-      silenceTimer = setTimeout(() => { if (recording) stop(); }, 7000);
-    }
+      const quietFor = now - lastSoundAt;
+      if ((heardSpeech && quietFor > 900) || (!heardSpeech && now - startedAt > 8000) || now - startedAt > 15000) { mr.stop(); return; }
+      silenceTimer = setTimeout(watch, 80);
+    };
+    silenceTimer = setTimeout(watch, 60);
   } catch {
-    if (recognitionSupported()) { listen(); return; }
-    setResult(micErrorText('not-allowed'), true);
+    heardSpeech = true; silenceTimer = setTimeout(() => { if (mr.state !== 'inactive') mr.stop(); }, 6000);
   }
+}
+
+/* ---------- on / off ---------- */
+function turnOn() {
+  if (on) return;
+  on = true; turn++; silentTurns = 0; previous = '';
+  stopSpeaking();
+  whenVoicesReady();   // load the device voices now, so the first answer is not delayed
+  listen();
+}
+function turnOff() {
+  on = false; turn++;
+  stopCapture(); stopSpeaking(); micOn(false);
+  phase = 'off'; paint();
+  caption('');
 }
 
 function paint() {
-  const active = listening || recording;
-  fab?.classList.toggle('listening', active); ui?.mic.classList.toggle('listening', active);
-  fab?.setAttribute('aria-pressed', String(active)); ui?.mic.setAttribute('aria-pressed', String(active));
-  if (ui?.recBtn) ui.recBtn.textContent = recording ? t('voice.recording') : t('voice.recordFallback');
-  if (ui) ui.state.textContent = active ? t('voice.listeningNow') : t('voice.tap');
-}
-function setResult(msg) { if (ui) ui.result.textContent = msg; }
-
-/* ---------- UI ---------- */
-function renderChips() {
-  const lang = getLang();
-  const list = INTENTS.filter((i) => (signed() || !i.signed) && !(i.only === 'out' && signed()) && i.id !== 'theme');
-  ui.chips.replaceChildren(...list.map((it) => h('button', { type: 'button', class: 'chip-btn', onclick: () => run(it.id) }, icon(it.icon, { size: 18 }), ` ${t(it.nav)}`, h('span', { class: 'sr-only', text: ` — ${t('voice.say')}: ${exampleWord(it, lang)}` }), h('small', { 'aria-hidden': 'true', style: 'opacity:.7', text: `  “${exampleWord(it, lang)}”` }))));
-}
-function buildPanel() {
-  const canAudio = !!(navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined');
-  const recBtn = h('button', { type: 'button', class: 'btn btn-quiet btn-small voice-rec-btn', onclick: () => (canAudio ? toggleAudioRecord() : listen()) }, icon('mic', { size: 18 }), t('voice.recordFallback'));
-  ui = {
-    mic: h('button', { type: 'button', class: 'voice-mic', 'aria-pressed': 'false', 'aria-label': t('voice.title'), onclick: () => (canAudio ? toggleAudioRecord() : listen()) }, icon('mic', { size: 52 })),
-    recBtn,
-    state: h('p', { class: 'voice-state', role: 'status', 'aria-live': 'polite' }),
-    heard: h('p', { class: 'voice-heard', 'aria-live': 'polite' }),
-    result: h('p', { class: 'voice-result', role: 'status', 'aria-live': 'polite' }),
-    chips: h('div', { class: 'voice-chips' }),
-  };
-  const typed = h('input', { type: 'text', 'aria-label': t('voice.typeInstead'), placeholder: t('voice.cmdPlaceholder') });
-  const typeForm = h('form', { class: 'voice-type', onsubmit: (e) => { e.preventDefault(); viaMic = false; handle(typed.value); typed.value = ''; } }, typed, h('button', { type: 'submit', class: 'btn btn-primary', text: t('voice.go') }));
-  panel = h('dialog', { class: 'voice-panel', 'aria-labelledby': 'voice-h' },
-    h('div', { class: 'voice-head' }, h('h2', { id: 'voice-h', text: t('voice.title') }), h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('common.close'), onclick: () => panel.close() }, icon('x', { size: 22 }))),
-    h('div', { class: 'voice-body' }, ui.mic, ui.state, ui.heard, ui.result,
-      recBtn,
-      h('p', { class: 'hint', text: t('voice.tryFull') }),
-      !recognitionSupported() && !canAudio && h('p', { class: 'notice notice-warn', style: 'text-align:start', text: t('voice.panelUnsupported') }),
-      h('div', { class: 'voice-try' }, h('h3', { text: t('voice.try') }), ui.chips),
-      h('details', { class: 'voice-try' }, h('summary', { class: 'link-btn', text: t('voice.typeInstead') }), typeForm)));
-  panel.addEventListener('close', () => { stop(); clearTimeout(closeTimer); });
-  document.body.append(panel);
-}
-function startMic() {
-  if (navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined') toggleAudioRecord(); else listen();
-}
-function openPanel() {
-  handsFreeTurns = 0; previous = ''; stopSpeaking();
-  if (panel) panel.remove();
-  buildPanel(); renderChips(); paint(); ui.heard.textContent = ''; ui.result.textContent = '';
-  panel.showModal();
-  setTimeout(startMic, 220);
+  if (!fab) return;
+  fab.classList.toggle('is-on', on);
+  fab.classList.toggle('listening', phase === 'listening');
+  fab.classList.toggle('thinking', phase === 'thinking');
+  fab.classList.toggle('speaking', phase === 'speaking');
+  fab.setAttribute('aria-pressed', String(on));
+  const label = on ? t('voice.on') : t('voice.off');
+  fab.setAttribute('aria-label', label);
+  fab.setAttribute('data-label', on ? '' : t('voice.fab'));
+  fab.replaceChildren(icon(on ? 'mic' : 'micOff', { size: 30 }));
 }
 
-export function openVoice() { openPanel(); }
+/** Turns the mic on (used by "Speak to fill" buttons and the menu). */
+export function openVoice() { turnOn(); }
 
-/** Floating mic. Re-created on language change so labels stay right. */
+/** Floating mic. Re-created on language change so labels stay right; a conversation in progress goes on. */
 export function mountVoice() {
-  fab?.remove();
-  fab = h('button', { type: 'button', class: 'voice-fab', 'aria-label': t('voice.title'), 'aria-pressed': 'false', 'data-label': t('voice.fab') }, icon('mic', { size: 30 }));
-  fab.addEventListener('click', () => {
-    if (listening || recording) { stop(); return; }
-    openPanel();
-  });
-  document.body.append(fab);
+  fab?.remove(); cap?.remove();
+  fab = h('button', { type: 'button', class: 'voice-fab', 'aria-pressed': 'false' });
+  fab.addEventListener('click', () => (on ? turnOff() : turnOn()));
+  cap = h('p', { class: 'voice-cap', role: 'status', 'aria-live': 'polite', hidden: true });
+  document.body.append(cap, fab);
+  paint();
+  if (on) { turn++; stopCapture(); stopSpeaking(); phase = 'idle'; resume(); }   // listen again in the new language
 }
 
 /** Small "speak your answer" button to place under a text box. */
 export function dictateButton(textarea) {
   if (!recognitionSupported()) return null;
   const b = h('button', { type: 'button', class: 'btn btn-quiet btn-small dictate-btn', 'aria-pressed': 'false' }, icon('mic', { size: 20 }), t('voice.dictate'));
-  let on = false, r = null;
+  let busy = false, r = null;
   b.addEventListener('click', () => {
-    if (on) { r?.stop(); return; }
+    if (busy) { r?.stop(); return; }
+    if (on) turnOff();   // one microphone at a time
     const base = textarea.value.trim();
     r = createRecognizer({ lang: langMeta(getLang()).bcp47, interim: true,
-      onStart: () => { on = true; b.classList.add('listening'); b.setAttribute('aria-pressed', 'true'); },
+      onStart: () => { busy = true; b.classList.add('listening'); b.setAttribute('aria-pressed', 'true'); },
       onResult: (text) => { textarea.value = (base ? `${base} ` : '') + text; textarea.dispatchEvent(new Event('input', { bubbles: true })); },
       onError: (c) => toast(micErrorText(c), { type: 'error' }),
-      onEnd: () => { on = false; b.classList.remove('listening'); b.setAttribute('aria-pressed', 'false'); } });
+      onEnd: () => { busy = false; b.classList.remove('listening'); b.setAttribute('aria-pressed', 'false'); } });
     try { r.start(); } catch { /* ignore */ }
   });
   return b;

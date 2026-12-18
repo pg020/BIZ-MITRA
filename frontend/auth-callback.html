@@ -10,7 +10,8 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body class="callback">
-  <main class="page page-narrow" style="text-align:center;padding-top:20vh">
+  <!-- Hidden while it works: the app shows its own "Signing you in" card next. Shown only if sign-in fails. -->
+  <main id="cb" class="page page-narrow" style="text-align:center;padding-top:20vh;visibility:hidden">
     <img src="assets/logo-192.png" alt="" width="64" height="64" style="border-radius:18px;margin-bottom:1.25rem;">
     <div id="spin" class="spinner big" role="status" aria-label="Signing you in"></div>
     <p id="msg" role="status" aria-live="polite">Signing you in…</p>

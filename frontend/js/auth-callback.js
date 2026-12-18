@@ -7,6 +7,7 @@ const params = new URLSearchParams(location.search + '&' + location.hash.replace
 
 function fail(text) {
   msg.textContent = text; document.getElementById('spin').hidden = true; back.hidden = false;
+  document.getElementById('cb').style.visibility = 'visible';
 }
 (async () => {
   const urlError = params.get('error_description') || params.get('error');

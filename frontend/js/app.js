@@ -3,6 +3,7 @@ import { h, icon, mount, clear, toast, confirmDialog, errorText, prefersReducedM
 import { t, getLang, setLang, applyDocLang, langMeta } from './i18n.js';
 import './i18n-extra.js';
 import './i18n-v9.js';
+import './i18n-v10.js';
 import { getTheme, toggleTheme } from './theme.js';
 import { sunArt, moonArt, brandMark } from './art.js';
 import { openMenu } from './drawer.js';
@@ -100,7 +101,7 @@ configureApi({
 /* ---------- chrome ---------- */
 const NAV = [
   ['#/dashboard', 'grid', 'nav.dashboard', 'dashboard'],
-  ['#/projects', 'folder', 'nav.projects', 'projects'],
+  ['#/projects', 'folder', 'nav.category', 'projects'],
   ['#/analysis', 'bars', 'ana.nav', 'analysis', 'desktop-only'],
   ['#/tools/suppliers', 'tag', 'nav.prices', 'tools/suppliers'],
   ['#/tools/schemes', 'bank', 'nav.loans', 'tools/schemes'],
